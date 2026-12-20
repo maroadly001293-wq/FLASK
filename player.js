@@ -18,9 +18,20 @@ const D = {};            // الدوران المطلوب لكل عظمة (x,y,z
 let pelvisOff = new THREE.Vector3();
 
 Player.load = function(scene, url, done){
+  // Reset per-load state so a failed/retried load cannot reuse stale bones.
+  Player.ready = false;
+  Player.group = null;
+  Player.model = null;
+  Player.bones = {};
+  Player.headMeshes = [];
+  Player.anchors = {};
+  skelRoot = null;
+  for(const k in D) delete D[k];
   const loader = new THREE.GLTFLoader();
   loader.load(url, gltf=>{
+    try {
     const model = gltf.scene;
+    if(!model) throw new Error('ملف الشخصية لا يحتوي على مشهد GLTF');
     const g = new THREE.Group();      // موضع ودوران الشخصية في العالم
     const sg = new THREE.Group();     // التصغير إلى متر
     g.add(sg); sg.add(model); scene.add(g);
@@ -38,20 +49,24 @@ Player.load = function(scene, url, done){
       if(o.isMesh || o.isSkinnedMesh){
         o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false;
         meshes.push(o);
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        const mats = (Array.isArray(o.material) ? o.material : [o.material]).filter(Boolean);
         mats.forEach(mt=>{
           // Keep GLTFLoader's per-texture color-space settings (base-color maps are sRGB; data maps stay linear).
           if(mt.metalness !== undefined) mt.metalness = 0;
           mt.needsUpdate = true;
         });
-        if(/Eyeball|headwear|Skin_beige/.test(mats[0].name)) Player.headMeshes.push(o);
+        if(mats.some(mt=>/Eyeball|headwear|Skin_beige/i.test(mt.name || ''))) Player.headMeshes.push(o);
       }
     });
 
     // الهيكل: نجد جذر العظام
     model.traverse(o=>{ if(o.isBone && !skelRoot && !(o.parent && o.parent.isBone)) skelRoot = o; });
+    if(!skelRoot) throw new Error('لم يتم العثور على هيكل عظمي داخل نموذج الشخصية');
+    if(!Player.bones.Head1 || !Player.bones.Spine4) {
+      throw new Error('عظام الكاميرا المطلوبة غير موجودة: Head1 / Spine4');
+    }
     model.updateMatrixWorld(true);
-    rootParentW.copy(skelRoot.parent.getWorldQuaternion(new THREE.Quaternion()));
+    rootParentW.copy(skelRoot.parent ? skelRoot.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion());
 
     // نحفظ حالة الراحة لكل العظام
     model.traverse(o=>{
@@ -64,11 +79,23 @@ Player.load = function(scene, url, done){
     });
 
     // أماكن الكاميرا: نحسبها من الموديل نفسه (إزاحة بالإنش عن العظمة في وضع الراحة)
-    const box = o=>{ o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone(); };
-    const find = re => meshes.find(m=>re.test((Array.isArray(m.material)?m.material[0]:m.material).name));
-    const eL = box(find(/Eyeball_L/)), eR = box(find(/Eyeball_R/));
-    const eyeC = eL.getCenter(new THREE.Vector3()).add(eR.getCenter(new THREE.Vector3())).multiplyScalar(.5);
-    const hw = box(find(/headwear/));
+    const box = o=>{
+      if(!o || !o.geometry) return null;
+      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      return o.geometry.boundingBox ? o.geometry.boundingBox.clone() : null;
+    };
+    const find = re => meshes.find(m=>{
+      const mats = (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
+      return mats.some(mt=>re.test(mt.name || ''));
+    });
+    const eL = box(find(/Eyeball_L/i)), eR = box(find(/Eyeball_R/i));
+    const headBox = new THREE.Box3().setFromObject(model);
+    if(headBox.isEmpty()) throw new Error('نموذج الشخصية فارغ أو لا يحتوي على هندسة مرئية');
+    const fallbackEye = headBox.getCenter(new THREE.Vector3());
+    const eyeC = eL && eR
+      ? eL.getCenter(new THREE.Vector3()).add(eR.getCenter(new THREE.Vector3())).multiplyScalar(.5)
+      : fallbackEye;
+    const hw = box(find(/headwear/i)) || headBox;
     const headP = Player.bones.Head1.userData.restWP, spineP = Player.bones.Spine4.userData.restWP;
     Player.anchors = {
       eyes:   { bone:'Head1',  off: new THREE.Vector3(eyeC.x, eyeC.y, eyeC.z + 1.3).sub(headP) },
@@ -82,7 +109,18 @@ Player.load = function(scene, url, done){
     Player.group = g; Player.model = model;
     Player.ready = true;
     if(done) done(gltf);
-  }, undefined, err=>{ if(window.S) S('تعذر تحميل الشخصية: '+(err&&err.message||err), true); });
+    } catch(err) {
+      Player.ready = false;
+      if(Player.group) scene.remove(Player.group);
+      Player.group = null;
+      if(window.S) S('تعذر تجهيز الشخصية: '+(err&&err.message||err), true);
+      console.error('Player setup failed:', err);
+    }
+  }, undefined, err=>{
+    Player.ready = false;
+    if(window.S) S('تعذر تحميل الشخصية: '+(err&&err.message||err), true);
+    console.error('Player GLTF load failed:', err);
+  });
 };
 
 Player.setHeadHidden = function(hide){
