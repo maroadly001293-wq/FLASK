@@ -2,20 +2,20 @@
 (function(){
 // ============ إعدادات الـ bodycam (عدّل الأرقام كما تشاء) ============
 const CFG = {
-  walkSpeed: 3.0,        // سرعة المشي
-  runSpeed: 5.6,         // سرعة الركض
+  walkSpeed: 2.8,        // سرعة المشي
+  runSpeed: 5.0,         // سرعة الركض
   fov: 82,               // زاوية الرؤية (أكبر = عدسة أوسع)
   camHeight: 1.45,       // ارتفاع الكاميرا (على الصدر)
-  bobWalk: 0.045,        // قوة اهتزاز المشي
-  bobRun: 0.09,          // قوة اهتزاز الركض
-  stepFreqWalk: 7.5,     // سرعة الخطوات
-  stepFreqRun: 11,
-  rollAmount: 0.035,     // ميلان الكاميرا أثناء المشي
-  turnRoll: 0.35,        // ميلان عند الدوران
-  lagYaw: 7,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
-  lagPitch: 9,
-  breathe: 0.006,        // حركة التنفس عند الوقوف
-  sway: 0.004,           // ارتجاف عشوائي بطيء
+  bobWalk: 0.065,        // قوة اهتزاز المشي
+  bobRun: 0.12,          // قوة اهتزاز الركض
+  stepFreqWalk: 6.2,     // سرعة الخطوات
+  stepFreqRun: 8.8,
+  rollAmount: 0.05,     // ميلان الكاميرا أثناء المشي
+  turnRoll: 0.5,        // ميلان عند الدوران
+  lagYaw: 4.8,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
+  lagPitch: 6.2,
+  breathe: 0.008,        // حركة التنفس عند الوقوف
+  sway: 0.006,           // ارتجاف عشوائي بطيء
   lookSens: 0.005,       // حساسية النظر باللمس
   mouseSens: 0.0022
 };
@@ -161,7 +161,7 @@ function loop(){
     const mag = Math.min(1, Math.hypot(ix,iy));
     running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9);
     const target = mag * (running ? CFG.runSpeed : CFG.walkSpeed);
-    P.speedNow += (target - P.speedNow) * (1 - Math.exp(-8*dt));
+    P.speedNow += (target - P.speedNow) * (1 - Math.exp(-5.5*dt));
     if(mag>0.01){
       const nx = ix/Math.hypot(ix,iy), ny = iy/Math.hypot(ix,iy);
       const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
@@ -195,7 +195,7 @@ function loop(){
   const swayR = Math.sin(P.t*0.7+1) * CFG.sway * 3;
 
   // ميلان عند الدوران السريع
-  P.turnVel *= Math.exp(-6*dt);
+  P.turnVel *= Math.exp(-4.2*dt);
   const turnRoll = Math.max(-1,Math.min(1, P.turnVel*3)) * CFG.turnRoll * 0.1;
 
   camera.position.set(P.x + bobX*Math.cos(P.yaw) + swayX, CFG.camHeight + bobY + breathY, P.z - bobX*Math.sin(P.yaw));
