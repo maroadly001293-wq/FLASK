@@ -94,9 +94,9 @@ function setMode(k){
 }
 function cycleMode(){ setMode(ORDER[(ORDER.indexOf(modeKey)+1)%ORDER.length]); }
 if(camBtn){
-  // Use the browser's synthesized click for both mouse and touch.
-  // A separate touchend handler caused some phones to switch twice.
-  camBtn.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cycleMode(); });
+  camBtn.addEventListener('touchstart',e=>{ e.stopPropagation(); e.preventDefault(); },{passive:false});
+  camBtn.addEventListener('touchend',e=>{ e.stopPropagation(); e.preventDefault(); cycleMode(); },{passive:false});
+  camBtn.addEventListener('click',cycleMode);
 }
 addEventListener('keydown',e=>{ if(e.repeat) return;
   if(e.code==='KeyC') cycleMode();
@@ -255,7 +255,8 @@ function loop(){
   camera.rotation.y = P.camYaw;
   camera.rotation.x = P.camPitch + (bobY*0.6 + breathY*2)*rk;
   camera.rotation.z = (bobRoll + turnRoll + swayR + yawLag*0.15)*rk;
-  if(Math.abs(camera.fov - M.fov) > 0.05){ camera.fov += (M.fov - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
+  const fovGoal = M.fov - (window.Weapon ? Weapon.aimBlend*7 : 0);
+  if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
   if(window.Weapon) Weapon.update(dt);
@@ -284,7 +285,8 @@ function startGame(){
   }
 }
 const sb = document.getElementById('startBtn');
-if(sb) sb.addEventListener('click',e=>{ e.preventDefault(); startGame(); });
+sb.onclick = startGame;
+sb.addEventListener('touchend',function(e){ e.preventDefault(); startGame(); },{passive:false});
 if(window.S) S('الزر جاهز ✓');
 
 })();

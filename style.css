@@ -60,15 +60,22 @@ body.mode-eyes #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0
 #weaponControls{position:fixed;inset:0;z-index:7;pointer-events:none;display:none}
 #weaponControls button{position:absolute;pointer-events:auto;touch-action:none;border:1px solid rgba(255,255,255,.28);background:rgba(8,10,12,.52);color:rgba(255,255,255,.9);border-radius:50%;font:600 11px "Courier New",monospace;letter-spacing:1px;text-shadow:0 1px 4px #000;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);width:62px;height:62px}
 #weaponControls button:active{background:rgba(150,25,25,.72);border-color:rgba(255,255,255,.6)}
-#fireBtn{right:24px;bottom:95px;width:78px!important;height:78px!important;border-color:rgba(220,45,45,.55)!important}
-#aimBtn{right:112px;bottom:106px}
-#reloadBtn{right:28px;bottom:188px}
-#inspectBtn{right:112px;bottom:188px}
-#sprintBtn{left:22px;bottom:24px;width:58px!important;height:58px!important}
+#fireBtn{right:22px;bottom:64px;width:92px!important;height:92px!important;font-size:13px!important;border-color:rgba(220,45,45,.6)!important;background:rgba(60,8,8,.55)!important}
+#aimBtn{right:128px;bottom:84px;width:68px!important;height:68px!important}
+#reloadBtn{right:34px;bottom:170px;width:66px!important;height:66px!important}
+#inspectBtn{right:116px;bottom:176px;width:60px!important;height:60px!important}
+#sprintBtn{left:22px;bottom:196px;width:64px!important;height:64px!important}
+@media (max-height:420px){
+  #fireBtn{bottom:54px;width:82px!important;height:82px!important}
+  #aimBtn{right:116px;bottom:70px;width:62px!important;height:62px!important}
+  #reloadBtn{right:30px;bottom:148px;width:60px!important;height:60px!important}
+  #inspectBtn{right:104px;bottom:152px;width:56px!important;height:56px!important}
+  #sprintBtn{bottom:178px}
+}
 @media (pointer:coarse),(max-width:700px){
   #weaponControls{display:block}
   #weaponHud{right:14px;bottom:14px}
   #weaponHud strong{font-size:18px}
-  #lookHint{right:18px;bottom:84px}
+  #lookHint{right:16px;top:46px;bottom:auto}
 }
 @media (pointer:fine) and (min-width:701px){#weaponControls{display:none}}

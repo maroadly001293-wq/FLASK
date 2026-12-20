@@ -1,20 +1,108 @@
-// ROGER-ZAT / FLASK — cinematic M1911 game-only weapon controller.
-// This is a stylized first-person presentation system, not a mechanical firearm simulator.
+// ROGER-ZAT / FLASK — M1911 first-person weapon system (v2).
+// - Real bone animation: slide / trigger / hammer / bolt_catch / mag_ejection_button (bones found by name, axes derived from the model at runtime).
+// - Magazine is a separate rigid mesh in the asset, so reload = eject mag -> drop it -> insert new mag -> release slide if locked back.
+// - Casing is a small brass cylinder (m1911_round.glb is a FULL round and is NOT used as a casing).
+// - Sounds are synthesized with WebAudio (no audio assets needed).
 (function(){
   const Weapon = {
     ready:false, loaded:false, camera:null, scene:null, root:null, model:null,
-    flash:null, flashLight:null, ammoModel:null, ammo:9, capacity:9, reserve:45,
-    state:'ready', stateTime:0, stateDuration:0, sprintHeld:false,
-    aimTarget:0, aimBlend:0, sprintTarget:0, sprintBlend:0,
-    recoil:0, flashTime:0, shotCooldown:0, casings:[],
-    basePos:null, baseRot:null, ammoEl:null, statusEl:null
+    flash:null, flashLight:null,
+    ammo:9, capacity:9, reserve:45,
+    state:'ready', stateT:0, stateDur:0, reloadLate:0, reloadFlags:null,
+    aimHeld:false, sprintWanted:false, sprintHeld:false, fireHeld:false,
+    aimTarget:0, aimBlend:0, sprintTarget:0, sprintBlend:0, sprintLock:0,
+    shotCooldown:0, fireT:99, slideLocked:false, flashTime:0,
+    kick:{z:0,vz:0,p:0,vp:0,r:0,vr:0},
+    casings:[], droppedMags:[], bones:{}, mag:null, ammoEl:null
   };
   window.Weapon = Weapon;
 
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  const smooth=(a,b,t)=>a+(b-a)*t;
-  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const SHOT_COOLDOWN = .17;
+  const SLIDE_TRAVEL = .0165;   // model units (metres) — real 1911 slide travel
+  const TRIGGER_TRAVEL = .0055;
+  const MAG_DROP = .17;         // how far below the grip a fresh magazine starts
 
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const easeOut=t=>{t=clamp(t,0,1);return 1-(1-t)*(1-t);};
+  // keyframes [[time,value],...] with smoothstep between frames
+  function kf(t,f){
+    if(t<=f[0][0]) return f[0][1];
+    for(let i=1;i<f.length;i++){
+      if(t<=f[i][0]){ const a=f[i-1],b=f[i]; return lerp(a[1],b[1],ease((t-a[0])/(b[0]-a[0]))); }
+    }
+    return f[f.length-1][1];
+  }
+
+  // ======================= AUDIO (synthesized) =======================
+  const Snd = {
+    ctx:null, master:null, noise:null,
+    init(){
+      if(Snd.ctx) return;
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+        const c=Snd.ctx=new AC();
+        const comp=c.createDynamicsCompressor();
+        Snd.master=c.createGain(); Snd.master.gain.value=.85;
+        Snd.master.connect(comp); comp.connect(c.destination);
+        const len=c.sampleRate; const b=c.createBuffer(1,len,c.sampleRate); const d=b.getChannelData(0);
+        for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+        Snd.noise=b;
+      }catch(e){ Snd.ctx=null; }
+    },
+    resume(){ if(Snd.ctx&&Snd.ctx.state==='suspended') Snd.ctx.resume(); },
+    burst(type,freq,q,dur,vol,delay){
+      const c=Snd.ctx; if(!c||!Snd.noise) return;
+      const t=c.currentTime+(delay||0);
+      const s=c.createBufferSource(); s.buffer=Snd.noise; s.playbackRate.value=.8+Math.random()*.4;
+      const f=c.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q||1;
+      const g=c.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+      s.connect(f); f.connect(g); g.connect(Snd.master);
+      s.start(t,Math.random()*.5); s.stop(t+dur+.02);
+    },
+    tone(f0,f1,dur,vol,delay,type){
+      const c=Snd.ctx; if(!c) return;
+      const t=c.currentTime+(delay||0);
+      const o=c.createOscillator(); o.type=type||'sine';
+      o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t+dur);
+      const g=c.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+      o.connect(g); g.connect(Snd.master); o.start(t); o.stop(t+dur+.02);
+    },
+    shot(){
+      Snd.burst('highpass',1800,.7,.10,1.0);
+      Snd.burst('lowpass',900,.8,.22,1.0);
+      Snd.tone(150,38,.2,1.0);
+      Snd.burst('lowpass',380,.6,.55,.28,.03);
+    },
+    dry(){ Snd.burst('bandpass',3200,4,.035,.5); Snd.tone(900,500,.03,.12); },
+    slideBack(){ Snd.burst('bandpass',1700,3,.07,.55); Snd.burst('bandpass',900,2,.05,.35,.05); },
+    slideFwd(){ Snd.burst('bandpass',1400,2.5,.05,.7); Snd.tone(420,160,.06,.35,.005); Snd.burst('bandpass',2600,4,.03,.4,.04); },
+    magOut(){ Snd.burst('bandpass',2400,5,.03,.45); Snd.burst('bandpass',700,3,.09,.5,.05); },
+    magIn(){ Snd.burst('bandpass',1000,3,.06,.7); Snd.tone(300,120,.07,.45,.01); Snd.burst('bandpass',2800,5,.03,.4,.05); },
+    tick(){ Snd.burst('bandpass',4200,6,.03,.18); },
+    thud(){ Snd.burst('lowpass',500,1,.07,.4); }
+  };
+  Weapon.sound = Snd;
+  // WebAudio can only start after a user gesture.
+  ['pointerdown','touchend','keydown','mousedown','click'].forEach(ev=>addEventListener(ev,()=>{Snd.init();Snd.resume();},{passive:true}));
+
+  // ======================= HUD =======================
+  function updateHud(){
+    if(Weapon.ammoEl) Weapon.ammoEl.textContent=Weapon.ammo+' / '+Weapon.capacity;
+    const r=document.getElementById('reserveCount');
+    if(r) r.textContent='+'+Weapon.reserve;
+  }
+  function setStatus(text){
+    const el=document.getElementById('weaponStatus');
+    if(!el) return;
+    el.textContent=text||'';
+    el.classList.toggle('show',!!text);
+    clearTimeout(Weapon._statusTimer);
+    if(text) Weapon._statusTimer=setTimeout(()=>{el.classList.remove('show');},1100);
+  }
+
+  // ======================= visuals =======================
   function makeFlash(){
     const c=document.createElement('canvas'); c.width=c.height=128;
     const x=c.getContext('2d');
@@ -24,73 +112,140 @@
     g.addColorStop(.48,'rgba(255,120,28,.72)');
     g.addColorStop(1,'rgba(255,55,0,0)');
     x.fillStyle=g; x.fillRect(0,0,128,128);
+    // 4 thin flame spikes so it is not a plain round blob
+    x.translate(64,64); x.fillStyle='rgba(255,210,120,.85)';
+    for(let i=0;i<4;i++){ x.rotate(Math.PI/2); x.beginPath(); x.moveTo(-3,0); x.lineTo(0,-62); x.lineTo(3,0); x.closePath(); x.fill(); }
     const tex=new THREE.CanvasTexture(c);
     const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
     const sprite=new THREE.Sprite(mat); sprite.scale.set(.13,.13,1); sprite.visible=false;
     return sprite;
   }
-
-  function updateHud(){
-    if(Weapon.ammoEl) Weapon.ammoEl.textContent=Weapon.ammo+' / '+Weapon.capacity;
-    const r=document.getElementById('reserveCount');
-    if(r) r.textContent='+'+Weapon.reserve;
+  // Tiny generated environment so the metal parts do not render black (no extra asset).
+  function makeEnv(){
+    const faces=[];
+    for(let i=0;i<6;i++){
+      const c=document.createElement('canvas'); c.width=c.height=32;
+      const x=c.getContext('2d'); const g=x.createLinearGradient(0,0,0,32);
+      if(i===2){ g.addColorStop(0,'#d8e0e8'); g.addColorStop(1,'#aab4be'); }       // +Y sky
+      else if(i===3){ g.addColorStop(0,'#1a1c1f'); g.addColorStop(1,'#0e0f11'); }  // -Y ground
+      else { g.addColorStop(0,'#9aa4ae'); g.addColorStop(.5,'#5d646b'); g.addColorStop(1,'#24272b'); }
+      x.fillStyle=g; x.fillRect(0,0,32,32);
+      if(i===0||i===4){ x.fillStyle='rgba(255,255,255,.55)'; x.fillRect(8,6,16,5); } // soft window highlight
+      faces.push(c);
+    }
+    const t=new THREE.CubeTexture(faces); t.needsUpdate=true; return t;
   }
+  const casingGeo=new THREE.CylinderGeometry(.0062,.0068,.0255,10,1,false);
+  const casingMats=[
+    new THREE.MeshStandardMaterial({color:0xc79a45,metalness:.85,roughness:.32}),
+    new THREE.MeshStandardMaterial({color:0x3a2a12,metalness:.3,roughness:.8}),   // open mouth (dark)
+    new THREE.MeshStandardMaterial({color:0xd8b25c,metalness:.9,roughness:.25})   // primer end
+  ];
 
-  function setStatus(text){
-    const el=document.getElementById('weaponStatus');
-    if(!el) return;
-    el.textContent=text||'';
-    el.classList.toggle('show',!!text);
-    if(text){ clearTimeout(Weapon._statusTimer); Weapon._statusTimer=setTimeout(()=>{el.classList.remove('show');},1100); }
+  // ======================= model / bones =======================
+  // Convert a direction given in MODEL space (barrel = +X, up = +Y, right side = +Z) to the local space of obj's parent.
+  const _m=new THREE.Matrix4(), _v=new THREE.Vector3();
+  function dirToParentLocal(obj,v){
+    const me=Weapon.model.matrixWorld.elements;
+    _v.set(me[0]*v.x+me[4]*v.y+me[8]*v.z, me[1]*v.x+me[5]*v.y+me[9]*v.z, me[2]*v.x+me[6]*v.y+me[10]*v.z);
+    _m.copy(obj.parent.matrixWorld).invert();
+    const e=_m.elements, w=_v;
+    return new THREE.Vector3(e[0]*w.x+e[4]*w.y+e[8]*w.z, e[1]*w.x+e[5]*w.y+e[9]*w.z, e[2]*w.x+e[6]*w.y+e[10]*w.z);
   }
+  function setupBone(obj,moveDirModel){
+    const b={obj, restP:obj.position.clone(), restQ:obj.quaternion.clone()};
+    b.back=dirToParentLocal(obj,new THREE.Vector3(-1,0,0));  // 1 model unit toward the rear
+    b.down=dirToParentLocal(obj,new THREE.Vector3(0,-1,0));
+    b.side=dirToParentLocal(obj,new THREE.Vector3(0,0,1));    // toward the shooter's right
+    const ax=dirToParentLocal(obj,new THREE.Vector3(0,0,1)).normalize(); // pitch axis (across the gun)
+    b.axis=ax;
+    return b;
+  }
+  function moveBone(b,dir,amount){ if(b) b.obj.position.copy(b.restP).addScaledVector(dir,amount); }
+  const _q=new THREE.Quaternion();
+  function rotBone(b,angle){ if(!b) return; _q.setFromAxisAngle(b.axis,angle); b.obj.quaternion.copy(b.restQ).premultiply(_q); }
 
-  function loadAmmo(){
-    if(!THREE.GLTFLoader) return;
-    new THREE.GLTFLoader().load('models/m1911_round.glb?v=1',gltf=>{
-      Weapon.ammoModel=gltf.scene;
-      Weapon.ammoModel.traverse(o=>{
-        if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}
-      });
-    },undefined,()=>{ Weapon.ammoModel=null; });
+  function skinnedBounds(model,rootInv){
+    const box=new THREE.Box3(), v=new THREE.Vector3();
+    model.updateMatrixWorld(true);
+    model.traverse(o=>{
+      if(!o.isSkinnedMesh) return;
+      o.skeleton.update();
+      const p=o.geometry.attributes.position;
+      for(let i=0;i<p.count;i+=2){
+        v.fromBufferAttribute(p,i);
+        if(o.boneTransform) o.boneTransform(i,v); else if(o.applyBoneTransform) o.applyBoneTransform(i,v);
+        v.applyMatrix4(o.matrixWorld).applyMatrix4(rootInv);
+        box.expandByPoint(v);
+      }
+    });
+    return box;
   }
 
   Weapon.init=function(camera,scene){
     if(Weapon.loaded) return;
+    Weapon.loaded=true;
     Weapon.camera=camera; Weapon.scene=scene;
     Weapon.root=new THREE.Group();
     Weapon.root.visible=false;
     camera.add(Weapon.root);
-    Weapon.basePos=new THREE.Vector3(.25,-.25,-.62);
-    Weapon.baseRot=new THREE.Euler(-.035,0,.035,'YXZ');
-    Weapon.root.position.copy(Weapon.basePos);
-    Weapon.root.rotation.copy(Weapon.baseRot);
+    Weapon.base={x:.25,y:-.25,z:-.62,rx:-.035,ry:0,rz:.035};
+    Weapon.root.position.set(Weapon.base.x,Weapon.base.y,Weapon.base.z);
+    Weapon.root.rotation.set(Weapon.base.rx,0,Weapon.base.rz,'YXZ');
     Weapon.flash=makeFlash();
     Weapon.root.add(Weapon.flash);
-    Weapon.flashLight=new THREE.PointLight(0xff9b3d,0,1.2,2);
+    Weapon.flashLight=new THREE.PointLight(0xff9b3d,0,1.4,2);
     Weapon.root.add(Weapon.flashLight);
     Weapon.ammoEl=document.getElementById('ammoCount');
     updateHud();
-    loadAmmo();
 
     const loader=new THREE.GLTFLoader();
-    loader.load('models/colt_m1911_a1.glb?v=1',gltf=>{
+    loader.load('models/colt_m1911_a1.glb?v=2',gltf=>{
       const model=gltf.scene;
-      model.rotation.y=Math.PI/2; // asset barrel axis (+X) faces camera forward (-Z)
-      model.updateMatrixWorld(true);
-      const bounds=new THREE.Box3().setFromObject(model);
-      const center=bounds.getCenter(new THREE.Vector3());
-      model.position.sub(center);
+      model.rotation.y=Math.PI/2;       // barrel axis (+X) -> camera forward (-Z)
       model.scale.setScalar(1.12);
-      model.traverse(o=>{
-        if(o.isMesh||o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
-      });
       Weapon.root.add(model);
       Weapon.model=model;
+      Weapon.root.updateMatrixWorld(true);
+
+      // find parts by name (names in the file end with a number, e.g. slide_1)
+      const find=re=>{let r=null;model.traverse(o=>{if(!r&&re.test(o.name))r=o;});return r;};
+      const names={slide:/^slide/i,trigger:/^trigger/i,hammer:/^hammer/i,bolt:/^bolt_catch/i,magbtn:/^mag_ejection/i,grip:/^safety_grip/i};
+      for(const k in names){ const o=find(names[k]); if(o&&o.parent) Weapon.bones[k]=setupBone(o); }
+      const magNode=find(/^Magazine/i);
+      if(magNode&&magNode.parent){ Weapon.mag=setupBone(magNode); }
+
+      // centre the model using the REAL skinned bounds (not the unskinned mesh boxes)
+      const rootInv=new THREE.Matrix4().copy(Weapon.root.matrixWorld).invert();
+      let box=skinnedBounds(model,rootInv);
+      const c=box.getCenter(new THREE.Vector3());
+      model.position.sub(c);
       model.updateMatrixWorld(true);
-      const box=new THREE.Box3().setFromObject(model);
-      const muzzleZ=box.min.z-.012;
-      Weapon.flash.position.set((box.min.x+box.max.x)*.5, box.max.y*.20, muzzleZ);
-      Weapon.flashLight.position.copy(Weapon.flash.position);
+      box=skinnedBounds(model,new THREE.Matrix4().copy(Weapon.root.matrixWorld).invert());
+      Weapon.box=box;
+      // refresh rest directions now that the model has its final transform
+      for(const k in Weapon.bones) Weapon.bones[k]=setupBone(Weapon.bones[k].obj);
+      if(Weapon.mag) Weapon.mag=setupBone(Weapon.mag.obj);
+
+      model.traverse(o=>{
+        if(o.isMesh||o.isSkinnedMesh){ o.frustumCulled=false; o.castShadow=false; o.receiveShadow=false; }
+      });
+      // give the metal an environment to reflect
+      const env=makeEnv();
+      model.traverse(o=>{
+        if((o.isMesh||o.isSkinnedMesh)&&o.material){
+          const ms=Array.isArray(o.material)?o.material:[o.material];
+          ms.forEach(m=>{ m.envMap=env; m.envMapIntensity=1.15; m.needsUpdate=true; });
+        }
+      });
+
+      // muzzle + ejection port, from the bounds / known layout (+X = barrel, +Y up, +Z right side)
+      // slide top is the highest part of the gun; the barrel centre sits ~1.7 cm under it.
+      const topY=box.max.y, frontZ=box.min.z;
+      Weapon.muzzle=new THREE.Vector3((box.min.x+box.max.x)*.5, topY-.021, frontZ-.006);
+      Weapon.port=new THREE.Vector3(box.max.x-.002, topY-.014, box.max.z-.075);
+      Weapon.flash.position.copy(Weapon.muzzle);
+      Weapon.flashLight.position.copy(Weapon.muzzle);
       Weapon.ready=true;
       Weapon.root.visible=!!(window.GAME&&GAME.active);
       updateHud();
@@ -102,150 +257,298 @@
   };
 
   Weapon.setVisible=function(v){if(Weapon.root) Weapon.root.visible=!!v&&Weapon.ready;};
-  Weapon.setAiming=function(v){Weapon.aimTarget=v?1:0; if(v) Weapon.sprintTarget=0;};
-  Weapon.setSprinting=function(v){Weapon.sprintTarget=v?1:0; if(!v) Weapon.sprintHeld=false; if(v) Weapon.aimTarget=0;};
+  Weapon.setAiming=function(v){Weapon.aimHeld=!!v;};
+  Weapon.setSprinting=function(v){Weapon.sprintWanted=!!v; if(!v) Weapon.sprintHeld=false;};
+  Weapon.setFireHeld=function(v){Weapon.fireHeld=!!v;};
 
+  // ======================= casings / dropped magazine =======================
+  const _w=new THREE.Vector3(), _qq=new THREE.Quaternion();
   function spawnCasing(){
-    if(!Weapon.scene) return;
-    let casing;
-    if(Weapon.ammoModel){
-      casing=Weapon.ammoModel.clone(true);
-      casing.scale.setScalar(6.5);
-      casing.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
-    } else {
-      const mat=new THREE.MeshStandardMaterial({color:0xb68a42,metalness:.55,roughness:.42});
-      casing=new THREE.Mesh(new THREE.CylinderGeometry(.0022,.0022,.012,7),mat);
-    }
-    Weapon.scene.add(casing);
-    const world=new THREE.Vector3(.30,-.22,-.57);
-    Weapon.camera.localToWorld(world);
-    casing.position.copy(world);
-    casing.rotation.set(Math.random()*2,Math.random()*2,Math.random()*2);
-    Weapon.casings.push({mesh:casing,life:0,velocity:new THREE.Vector3(.45+Math.random()*.35,.45+Math.random()*.25,.15+Math.random()*.25)});
-    if(Weapon.casings.length>10){const old=Weapon.casings.shift();Weapon.scene.remove(old.mesh);}
+    if(!Weapon.scene||!Weapon.port) return;
+    const mesh=new THREE.Mesh(casingGeo,casingMats);
+    mesh.scale.setScalar(1.12);
+    Weapon.scene.add(mesh);
+    const world=Weapon.root.localToWorld(Weapon.port.clone());
+    mesh.position.copy(world);
+    mesh.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
+    Weapon.camera.getWorldQuaternion(_qq);
+    const vel=new THREE.Vector3(1.5+Math.random()*.9, 1.1+Math.random()*.7, .35+Math.random()*.5).applyQuaternion(_qq);
+    Weapon.casings.push({mesh,vel,spin:new THREE.Vector3((Math.random()-.5)*30,(Math.random()-.5)*30,(Math.random()-.5)*30),life:0,bounced:0});
+    if(Weapon.casings.length>12){const old=Weapon.casings.shift();Weapon.scene.remove(old.mesh);}
+  }
+  function dropMagazine(){
+    if(!Weapon.mag||!Weapon.scene) return;
+    const src=Weapon.mag.obj;
+    src.updateMatrixWorld(true);
+    const clone=src.clone(true);
+    clone.matrixAutoUpdate=true;
+    src.matrixWorld.decompose(clone.position,clone.quaternion,clone.scale);
+    Weapon.scene.add(clone);
+    Weapon.camera.getWorldQuaternion(_qq);
+    const vel=new THREE.Vector3(.35+Math.random()*.2,-.9,.25).applyQuaternion(_qq);
+    Weapon.droppedMags.push({mesh:clone,vel,spin:new THREE.Vector3(2+Math.random()*2,(Math.random()-.5)*3,(Math.random()-.5)*5),life:0,rest:false});
+    if(Weapon.droppedMags.length>2){const old=Weapon.droppedMags.shift();Weapon.scene.remove(old.mesh);}
   }
 
+  // ======================= actions =======================
+  Weapon.canFire=function(){ return Weapon.ready&&Weapon.root&&Weapon.root.visible; };
+
   Weapon.fire=function(){
-    if(!Weapon.ready||!Weapon.root||!Weapon.root.visible||Weapon.state!=='ready'||Weapon.shotCooldown>0) return false;
-    if(Weapon.ammo<=0){setStatus('EMPTY');Weapon.shotCooldown=.22;return false;}
+    if(!Weapon.canFire()||Weapon.shotCooldown>0) return false;
+    if(Weapon.state==='reload') return false;
+    if(Weapon.state==='inspect'){ Weapon.state='ready'; Weapon.stateT=0; }  // firing cancels the inspect
+    Snd.init();Snd.resume();
+    if(Weapon.ammo<=0||Weapon.slideLocked){
+      Weapon.shotCooldown=.25; setStatus(Weapon.reserve>0?'EMPTY — RELOAD':'NO AMMO'); Snd.dry();
+      return false;
+    }
     Weapon.ammo--;
-    Weapon.recoil=1;
-    Weapon.flashTime=.065;
-    Weapon.shotCooldown=.19;
+    Weapon.fireT=0;
+    Weapon.shotCooldown=SHOT_COOLDOWN;
+    Weapon.flashTime=.055;
     Weapon.flash.visible=true;
-    Weapon.flashLight.intensity=3.2;
+    Weapon.flash.material.rotation=Math.random()*6.28;
+    const s=(.10+Math.random()*.07)*(1-.35*Weapon.aimBlend); Weapon.flash.scale.set(s,s,1);
+    Weapon.flashLight.intensity=3.4;
+    Weapon.sprintLock=.5;       // lower the sprint pose so the shot is not fired from "running" hold
+    const k=Weapon.kick, a=1-.4*Weapon.aimBlend;
+    k.vz+=.62*a; k.vp+=1.25*a; k.vr+=(Math.random()-.5)*1.4*a;
+    if(Weapon.ammo===0) Weapon.slideLocked=true;   // last round: slide locks back
     spawnCasing();
+    Snd.shot();
     updateHud();
     return true;
   };
 
   Weapon.reload=function(){
-    if(!Weapon.ready||Weapon.state!=='ready'||Weapon.ammo>=Weapon.capacity||Weapon.reserve<=0) return false;
-    Weapon.aimTarget=0; Weapon.sprintTarget=0;
-    Weapon.state='reload'; Weapon.stateTime=0; Weapon.stateDuration=1.35;
+    if(!Weapon.ready||!Weapon.root.visible) return false;
+    if(Weapon.state==='reload') return false;
+    if(Weapon.ammo>=Weapon.capacity&&!Weapon.slideLocked){ setStatus('MAG FULL'); return false; }
+    if(Weapon.reserve<=0){ setStatus('NO RESERVE'); return false; }
+    Weapon.state='reload'; Weapon.stateT=0;
+    Weapon.reloadLate=Weapon.slideLocked?.32:0;
+    Weapon.stateDur=1.6+Weapon.reloadLate;
+    Weapon.reloadFlags={out:false,in:false,seat:false,rel:false};
     setStatus('RELOADING');
     return true;
   };
 
   Weapon.inspect=function(){
-    if(!Weapon.ready||Weapon.state!=='ready') return false;
-    Weapon.aimTarget=0; Weapon.sprintTarget=0;
-    Weapon.state='inspect'; Weapon.stateTime=0; Weapon.stateDuration=1.65;
-    setStatus('INSPECT');
+    if(!Weapon.ready||!Weapon.root.visible||Weapon.state!=='ready') return false;
+    Weapon.state='inspect'; Weapon.stateT=0; Weapon.stateDur=2.5;
+    Weapon.inspectFlags={back:false,fwd:false};
+    setStatus('CHECK');
     return true;
   };
 
-  Weapon.update=function(dt){
-    if(!Weapon.ready||!Weapon.root) return;
-    Weapon.shotCooldown=Math.max(0,Weapon.shotCooldown-dt);
-    Weapon.aimBlend=smooth(Weapon.aimBlend,Weapon.aimTarget,1-Math.exp(-12*dt));
-    Weapon.sprintBlend=smooth(Weapon.sprintBlend,Weapon.sprintTarget,1-Math.exp(-8*dt));
-    Weapon.recoil=Math.max(0,Weapon.recoil-dt*7.5);
-    Weapon.flashTime=Math.max(0,Weapon.flashTime-dt);
-    Weapon.flash.visible=Weapon.flashTime>0;
-    Weapon.flashLight.intensity=Weapon.flashTime>0?3.2*(Weapon.flashTime/.065):0;
-
-    let x=.25,y=-.25,z=-.62,rx=-.035,ry=0,rz=.035;
-    // Aim is a smooth presentation pose, not a sight-alignment simulator.
-    x=smooth(x,.035,Weapon.aimBlend); y=smooth(y,-.205,Weapon.aimBlend); z=smooth(z,-.57,Weapon.aimBlend);
-    rx=smooth(rx,-.012,Weapon.aimBlend); rz=smooth(rz,.005,Weapon.aimBlend);
-    // Sprint carries the viewmodel high and off to the side.
-    x=smooth(x,.38,Weapon.sprintBlend); y=smooth(y,-.06,Weapon.sprintBlend); z=smooth(z,-.58,Weapon.sprintBlend);
-    rx=smooth(rx,-.18,Weapon.sprintBlend); rz=smooth(rz,-.28,Weapon.sprintBlend);
-
-    if(Weapon.state==='reload'||Weapon.state==='inspect'){
-      Weapon.stateTime+=dt;
-      const t=clamp(Weapon.stateTime/Weapon.stateDuration,0,1);
-      const wave=Math.sin(Math.PI*ease(t));
-      if(Weapon.state==='reload'){
-        x+=.08*wave; y-=.24*wave; z+=.06*wave;
-        rx+=.35*wave; rz+=.32*wave;
-      } else {
-        x-=.10*wave; y+=.10*wave; z+=.08*wave;
-        rx-=.18*wave; ry+=.62*wave; rz+=.48*wave;
-      }
-      if(t>=1){
-        if(Weapon.state==='reload'){
-          const need=Weapon.capacity-Weapon.ammo;
-          const take=Math.min(need,Weapon.reserve);
-          Weapon.ammo+=take; Weapon.reserve-=take; updateHud();
-        }
-        Weapon.state='ready'; Weapon.stateTime=0; setStatus('');
-      }
-    }
-
-    // Short, damped camera-local recoil.
-    z+=Weapon.recoil*.045;
-    rx-=Weapon.recoil*.075;
-    const move=1-Math.exp(-18*dt);
-    Weapon.root.position.x=smooth(Weapon.root.position.x,x,move);
-    Weapon.root.position.y=smooth(Weapon.root.position.y,y,move);
-    Weapon.root.position.z=smooth(Weapon.root.position.z,z,move);
-    Weapon.root.rotation.x=smooth(Weapon.root.rotation.x,rx,move);
-    Weapon.root.rotation.y=smooth(Weapon.root.rotation.y,ry,move);
-    Weapon.root.rotation.z=smooth(Weapon.root.rotation.z,rz,move);
-
+  // ======================= per-frame =======================
+  function updateParticles(dt){
+    const floorY=.0068;
     for(let i=Weapon.casings.length-1;i>=0;i--){
       const c=Weapon.casings[i]; c.life+=dt;
-      c.velocity.y-=1.9*dt;
-      c.mesh.position.addScaledVector(c.velocity,dt);
-      c.mesh.rotation.x+=dt*8; c.mesh.rotation.z+=dt*6;
-      if(c.life>1.15){Weapon.scene.remove(c.mesh);Weapon.casings.splice(i,1);}
+      if(c.life<3.5){
+        c.vel.y-=9.8*dt;
+        c.mesh.position.addScaledVector(c.vel,dt);
+        if(c.mesh.position.y<floorY){
+          c.mesh.position.y=floorY;
+          if(Math.abs(c.vel.y)>.35&&c.bounced<3){ c.vel.y*=-.38; c.vel.x*=.55; c.vel.z*=.55; c.spin.multiplyScalar(.5); if(c.bounced===0) Snd.tick(); c.bounced++; }
+          else { c.vel.set(0,0,0); c.spin.set(0,0,0); }
+        }
+        c.mesh.rotation.x+=c.spin.x*dt; c.mesh.rotation.y+=c.spin.y*dt; c.mesh.rotation.z+=c.spin.z*dt;
+      }
+      if(c.life>12){ Weapon.scene.remove(c.mesh); Weapon.casings.splice(i,1); }
     }
+    for(let i=Weapon.droppedMags.length-1;i>=0;i--){
+      const m=Weapon.droppedMags[i]; m.life+=dt;
+      if(!m.rest){
+        m.vel.y-=9.8*dt;
+        m.mesh.position.addScaledVector(m.vel,dt);
+        m.mesh.rotation.x+=m.spin.x*dt; m.mesh.rotation.y+=m.spin.y*dt; m.mesh.rotation.z+=m.spin.z*dt;
+        if(m.mesh.position.y<.03){ m.mesh.position.y=.03; m.rest=true; Snd.thud(); }
+      }
+      if(m.life>6){ Weapon.scene.remove(m.mesh); Weapon.droppedMags.splice(i,1); }
+    }
+  }
+
+  function updateKick(dt){
+    const k=Weapon.kick, K=230, C=21;
+    k.vz+=(-K*k.z-C*k.vz)*dt; k.z+=k.vz*dt;
+    k.vp+=(-K*k.p-C*k.vp)*dt; k.p+=k.vp*dt;
+    k.vr+=(-K*k.r-C*k.vr)*dt; k.r+=k.vr*dt;
+  }
+
+  Weapon.update=function(dt){
+    if(!Weapon.ready||!Weapon.root) return;
+    dt=Math.min(dt,.05);
+    Weapon.shotCooldown=Math.max(0,Weapon.shotCooldown-dt);
+    Weapon.sprintLock=Math.max(0,Weapon.sprintLock-dt);
+    Weapon.fireT+=dt;
+    updateKick(dt);
+    updateParticles(dt);
+
+    // flash
+    Weapon.flashTime=Math.max(0,Weapon.flashTime-dt);
+    Weapon.flash.visible=Weapon.flashTime>0;
+    Weapon.flashLight.intensity=Weapon.flashTime>0?3.4*(Weapon.flashTime/.055):0;
+
+    // held fire = repeated shots, still respecting the cooldown
+    if(Weapon.fireHeld&&Weapon.shotCooldown<=0&&Weapon.state!=='reload') Weapon.fire();
+
+    // ---- mode blends (aim / sprint never fight each other or reload) ----
+    const busy=Weapon.state!=='ready';
+    Weapon.aimTarget=(Weapon.aimHeld&&!busy)?1:0;
+    Weapon.sprintTarget=(Weapon.sprintWanted&&!Weapon.aimHeld&&!busy&&Weapon.sprintLock<=0)?1:0;
+    Weapon.aimBlend=lerp(Weapon.aimBlend,Weapon.aimTarget,1-Math.exp(-11*dt));
+    Weapon.sprintBlend=lerp(Weapon.sprintBlend,Weapon.sprintTarget,1-Math.exp(-7*dt));
+    const A=ease(Weapon.aimBlend), S=ease(Weapon.sprintBlend);
+
+    // ---- base pose ----
+    const B=Weapon.base;
+    let x=B.x,y=B.y,z=B.z,rx=B.rx,ry=B.ry,rz=B.rz;
+    // aim: gun centred, slide top just under the screen centre
+    x=lerp(x,.0,A); y=lerp(y,-.112,A); z=lerp(z,-.50,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
+    // sprint: ONE hand, gun held up beside the head, muzzle raised
+    const P=(window.GAME&&GAME.P)?GAME.P:null; const bob=P?P.bob:0;
+    x=lerp(x,.255+Math.cos(bob)*.007,S); y=lerp(y,-.015+Math.abs(Math.sin(bob))*.012,S); z=lerp(z,-.40,S);
+    rx=lerp(rx,1.12,S); ry=lerp(ry,-.10,S); rz=lerp(rz,-.10+Math.cos(bob)*.03,S);
+
+    // ---- bone channels ----
+    let slide=0, trig=0, hammer=0, bolt=0, magBtn=0, magOff=0, magVisible=true;
+
+    // fire cycle (slide kicks back and returns; hammer falls then is re-cocked; trigger pulled and released)
+    const ft=Weapon.fireT;
+    let fireSlide=0;
+    if(ft<.20){
+      if(ft<.04) fireSlide=easeOut(ft/.04);
+      else fireSlide=1-ease((ft-.04)/.10);
+      if(Weapon.slideLocked&&ft>=.04) fireSlide=1;
+      trig=ft<.05?ease(ft/.05):1-ease((ft-.05)/.12);
+      hammer=ft<.018?-ease(ft/.018):-(1-ease((ft-.018)/.035));   // falls forward (negative) then is pushed back
+    }
+    let stateSlide=Weapon.slideLocked?1:0;
+    if(Weapon.slideLocked) bolt=1;
+
+    // ---- reload ----
+    let dx=0,dy=0,dz=0,drx=0,dry=0,drz=0;
+    if(Weapon.state==='reload'){
+      Weapon.stateT+=dt;
+      const t=Weapon.stateT, L=Weapon.reloadLate, F=Weapon.reloadFlags;
+      magBtn=kf(t,[[0,0],[.08,0],[.14,1],[.30,0]]);
+      if(t>.14&&!F.out){F.out=true;dropMagazine();Snd.magOut();}
+      if(t>.14&&t<.52) magVisible=false;
+      if(t>=.52){
+        if(!F.in){F.in=true;Snd.burst('bandpass',2200,5,.03,.25);}
+        magOff=1-ease((t-.52)/.34);
+      }
+      if(t>.86&&!F.seat){
+        F.seat=true; Snd.magIn();
+        const need=Weapon.capacity-Weapon.ammo, take=Math.min(need,Weapon.reserve);
+        Weapon.ammo+=take; Weapon.reserve-=take; updateHud();
+        Weapon.kick.vz+=.25;
+      }
+      if(Weapon.slideLocked&&F.seat){
+        // slide release (bolt catch drops, slide snaps forward and chambers a round)
+        const r=(t-(1.0+L*.25))/.09;
+        if(r>=0&&!F.rel){F.rel=true;Snd.slideFwd();Weapon.kick.vz+=.35;Weapon.kick.vp+=.5;}
+        if(F.rel){ Weapon.slideLocked=false; }
+        if(r>=0){ stateSlide=1-easeOut(r); bolt=1-ease(r*1.5); } else { stateSlide=1; bolt=1; }
+        if(F.rel&&r>=1){ stateSlide=0; bolt=0; }
+      }
+      const T1=1.45+L;
+      dx=kf(t,[[0,0],[.22,-.055],[1.0+L,-.055],[T1,0]]);
+      dy=kf(t,[[0,0],[.22,.01],[.52,-.05],[.84,-.05],[.90,-.035],[1.0,-.05],[1.0+L,-.05],[T1,0]]);
+      dz=kf(t,[[0,0],[.22,.05],[1.0+L,.05],[T1,0]]);
+      drx=kf(t,[[0,0],[.22,.38],[1.0+L,.38],[T1,0]]);
+      dry=kf(t,[[0,0],[.22,.20],[1.0+L,.20],[T1,0]]);
+      drz=kf(t,[[0,0],[.22,.62],[1.0+L,.62],[T1,0]]);
+      if(t>=Weapon.stateDur){ Weapon.state='ready'; Weapon.stateT=0; setStatus(''); }
+    }
+    // ---- inspect ----
+    else if(Weapon.state==='inspect'){
+      Weapon.stateT+=dt;
+      const t=Weapon.stateT, F=Weapon.inspectFlags;
+      dx=kf(t,[[0,0],[.45,-.17],[1.05,-.17],[1.6,-.17],[2.05,-.12],[2.5,0]]);
+      dy=kf(t,[[0,0],[.45,.12],[1.6,.12],[2.5,0]]);
+      dz=kf(t,[[0,0],[.45,.10],[1.6,.10],[2.5,0]]);
+      drx=kf(t,[[0,0],[.45,.12],[1.6,.12],[2.5,0]]);
+      dry=kf(t,[[0,0],[.45,-.55],[1.05,-.55],[1.6,.50],[2.05,.35],[2.5,0]]);   // show one side, then the other
+      drz=kf(t,[[0,0],[.45,.30],[1.05,.30],[1.6,-.28],[2.05,-.2],[2.5,0]]);
+      // chamber check: pull the slide part-way back, look, let it go
+      if(!Weapon.slideLocked){
+        const pull=kf(t,[[.50,0],[.75,.55],[1.15,.55],[1.30,0]]);
+        stateSlide=Math.max(stateSlide,pull);
+        if(t>.55&&!F.back){F.back=true;Snd.slideBack();}
+        if(t>1.17&&!F.fwd){F.fwd=true;Snd.slideFwd();}
+      }
+      if(t>=Weapon.stateDur){ Weapon.state='ready'; Weapon.stateT=0; setStatus(''); }
+    }
+
+    // ---- apply gun-part animation ----
+    const bn=Weapon.bones;
+    const sl=Math.max(fireSlide,stateSlide);
+    moveBone(bn.slide,bn.slide&&bn.slide.back,sl*SLIDE_TRAVEL);
+    moveBone(bn.trigger,bn.trigger&&bn.trigger.back,trig*TRIGGER_TRAVEL);
+    // hammer: cocked at rest; rotates forward when the trigger releases it; slide pushes it back
+    rotBone(bn.hammer,hammer*.55);
+    rotBone(bn.bolt,bolt*.20);
+    moveBone(bn.magbtn,bn.magbtn&&bn.magbtn.side,magBtn*.0035);
+    if(Weapon.mag){
+      Weapon.mag.obj.visible=magVisible;
+      moveBone(Weapon.mag,Weapon.mag.down,magOff*MAG_DROP);
+    }
+
+    // ---- apply root pose ----
+    const k=Weapon.kick;
+    Weapon.root.position.set(x+dx, y+dy, z+dz+k.z*.9);
+    Weapon.root.rotation.set(rx+drx+k.p*.9, ry+dry, rz+drz+k.r*.5, 'YXZ');
   };
 
+  // ======================= controls =======================
   Weapon.bindControls=function(){
-    const bind=(id,fn)=>{
-      const el=document.getElementById(id); if(!el)return;
-      el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn(true);try{el.setPointerCapture(e.pointerId);}catch(_){}},{passive:false});
-      el.addEventListener('pointerup',e=>{e.preventDefault();e.stopPropagation();fn(false);},{passive:false});
-      el.addEventListener('pointercancel',()=>fn(false));
-      el.addEventListener('lostpointercapture',()=>fn(false));
+    const hold=(id,on,off)=>{
+      const el=document.getElementById(id); if(!el) return;
+      let ptr=null;
+      const end=e=>{ if(ptr===null) return; if(e&&e.pointerId!==undefined&&e.pointerId!==ptr) return; ptr=null; off(); };
+      el.addEventListener('pointerdown',e=>{
+        e.preventDefault(); e.stopPropagation();
+        if(ptr!==null) return;
+        ptr=e.pointerId; Snd.init(); Snd.resume(); on();
+        try{el.setPointerCapture(e.pointerId);}catch(_){}
+      },{passive:false});
+      el.addEventListener('pointerup',e=>{e.preventDefault();e.stopPropagation();end(e);},{passive:false});
+      el.addEventListener('pointercancel',end);
+      el.addEventListener('lostpointercapture',end);
+      el.addEventListener('contextmenu',e=>e.preventDefault());
     };
-    bind('fireBtn',down=>{if(down)Weapon.fire();});
-    bind('aimBtn',down=>Weapon.setAiming(down));
-    bind('sprintBtn',down=>{Weapon.sprintHeld=down;Weapon.setSprinting(down);});
-    const reload=document.getElementById('reloadBtn');
-    if(reload) reload.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();Weapon.reload();},{passive:false});
-    const inspect=document.getElementById('inspectBtn');
-    if(inspect) inspect.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();Weapon.inspect();},{passive:false});
+    const tap=(id,fn)=>{
+      const el=document.getElementById(id); if(!el) return;
+      el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();Snd.init();Snd.resume();fn();},{passive:false});
+      el.addEventListener('contextmenu',e=>e.preventDefault());
+    };
+    hold('fireBtn',()=>{Weapon.fireHeld=true;Weapon.fire();},()=>{Weapon.fireHeld=false;});
+    hold('aimBtn',()=>Weapon.setAiming(true),()=>Weapon.setAiming(false));
+    hold('sprintBtn',()=>{Weapon.sprintHeld=true;Weapon.setSprinting(true);},()=>{Weapon.sprintHeld=false;Weapon.setSprinting(false);});
+    tap('reloadBtn',()=>Weapon.reload());
+    tap('inspectBtn',()=>Weapon.inspect());
   };
 
+  function releaseAll(){ Weapon.fireHeld=false; Weapon.aimHeld=false; Weapon.sprintHeld=false; Weapon.sprintWanted=false; }
   addEventListener('keydown',e=>{
     if(e.repeat||!window.GAME||!GAME.active)return;
     if(e.code==='KeyR'){e.preventDefault();Weapon.reload();}
     else if(e.code==='KeyF'){e.preventDefault();Weapon.inspect();}
-    else if(e.code==='ShiftLeft'||e.code==='ShiftRight')Weapon.setSprinting(true);
-  });
-  addEventListener('keyup',e=>{
-    if(e.code==='ShiftLeft'||e.code==='ShiftRight')Weapon.setSprinting(false);
   });
   addEventListener('mousedown',e=>{
     if(!window.GAME||!GAME.active||!Weapon.ready||document.pointerLockElement!==GAME.canvas)return;
-    if(e.button===0)Weapon.fire();
+    if(e.button===0){Weapon.fireHeld=true;Weapon.fire();}
     if(e.button===2)Weapon.setAiming(true);
   });
-  addEventListener('mouseup',e=>{if(e.button===2)Weapon.setAiming(false);});
+  addEventListener('mouseup',e=>{
+    if(e.button===0)Weapon.fireHeld=false;
+    if(e.button===2)Weapon.setAiming(false);
+  });
   addEventListener('contextmenu',e=>{if(window.GAME&&GAME.active)e.preventDefault();});
-  addEventListener('blur',()=>{Weapon.setAiming(false);Weapon.setSprinting(false);});
+  addEventListener('blur',releaseAll);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();});
+  document.addEventListener('pointerlockchange',()=>{ if(!document.pointerLockElement){Weapon.fireHeld=false;Weapon.aimHeld=false;} });
 })();
