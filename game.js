@@ -6,16 +6,16 @@ const CFG = {
   runSpeed: 5.0,         // سرعة الركض
   fov: 82,               // زاوية الرؤية (أكبر = عدسة أوسع)
   camHeight: 1.45,       // ارتفاع الكاميرا (على الصدر)
-  bobWalk: 0.065,        // قوة اهتزاز المشي
-  bobRun: 0.12,          // قوة اهتزاز الركض
-  stepFreqWalk: 6.2,     // سرعة الخطوات
-  stepFreqRun: 8.8,
-  rollAmount: 0.05,     // ميلان الكاميرا أثناء المشي
-  turnRoll: 0.5,        // ميلان عند الدوران
-  lagYaw: 4.8,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
-  lagPitch: 6.2,
-  breathe: 0.008,        // حركة التنفس عند الوقوف
-  sway: 0.006,           // ارتجاف عشوائي بطيء
+  bobWalk: 0.078,        // قوة اهتزاز المشي
+  bobRun: 0.145,          // قوة اهتزاز الركض
+  stepFreqWalk: 5.4,     // سرعة الخطوات
+  stepFreqRun: 7.4,
+  rollAmount: 0.065,     // ميلان الكاميرا أثناء المشي
+  turnRoll: 0.72,        // ميلان عند الدوران
+  lagYaw: 2.8,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
+  lagPitch: 3.8,
+  breathe: 0.011,        // حركة التنفس عند الوقوف
+  sway: 0.009,           // ارتجاف عشوائي بطيء
   lookSens: 0.005,       // حساسية النظر باللمس
   mouseSens: 0.0022
 };
@@ -161,7 +161,7 @@ function loop(){
     const mag = Math.min(1, Math.hypot(ix,iy));
     running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9);
     const target = mag * (running ? CFG.runSpeed : CFG.walkSpeed);
-    P.speedNow += (target - P.speedNow) * (1 - Math.exp(-5.5*dt));
+    P.speedNow += (target - P.speedNow) * (1 - Math.exp(-3.6*dt));
     if(mag>0.01){
       const nx = ix/Math.hypot(ix,iy), ny = iy/Math.hypot(ix,iy);
       const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
@@ -185,7 +185,7 @@ function loop(){
   P.bob += dt * freq * (P.speedNow > 0.1 ? 1 : 0);
   const amp = (CFG.bobWalk + (CFG.bobRun - CFG.bobWalk)*run) * Math.min(1, P.speedNow/1.0);
   // خطوة غير منتظمة قليلاً
-  const irregular = 1 + 0.25*Math.sin(P.t*1.7) + 0.15*Math.sin(P.t*3.1+1);
+  const irregular = 1 + 0.32*Math.sin(P.t*1.25) + 0.20*Math.sin(P.t*2.4+1);
   const bobY = -Math.abs(Math.sin(P.bob)) * amp * irregular;
   const bobX = Math.cos(P.bob) * amp * 0.7;
   const bobRoll = Math.cos(P.bob) * CFG.rollAmount * moving * irregular;
@@ -195,7 +195,7 @@ function loop(){
   const swayR = Math.sin(P.t*0.7+1) * CFG.sway * 3;
 
   // ميلان عند الدوران السريع
-  P.turnVel *= Math.exp(-4.2*dt);
+  P.turnVel *= Math.exp(-3.0*dt);
   const turnRoll = Math.max(-1,Math.min(1, P.turnVel*3)) * CFG.turnRoll * 0.1;
 
   camera.position.set(P.x + bobX*Math.cos(P.yaw) + swayX, CFG.camHeight + bobY + breathY, P.z - bobX*Math.sin(P.yaw));
