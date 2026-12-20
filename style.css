@@ -34,3 +34,38 @@ canvas#grain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;o
 #start button{padding:14px 34px;font-size:20px;background:#e02020;color:#fff;border:0;border-radius:6px;font-family:inherit}
 #start small{opacity:.5;margin-top:18px}
 #lookHint{position:fixed;right:20px;bottom:18px;color:rgba(255,255,255,.35);font-size:14px;pointer-events:none}
+
+
+/* HEAVIER ANALOG VHS PASS */
+canvas#view{filter:contrast(1.22) saturate(.58) brightness(.82) sepia(.06)}
+#vhsOverlay{opacity:.96;mix-blend-mode:screen;
+  background:
+    repeating-linear-gradient(to bottom,rgba(235,240,245,.11) 0px,rgba(235,240,245,.11) 1px,transparent 2px,transparent 3px),
+    repeating-linear-gradient(to bottom,transparent 0px,transparent 17px,rgba(255,255,255,.035) 18px,transparent 20px,transparent 39px),
+    linear-gradient(90deg,rgba(255,0,40,.11),transparent 13%,transparent 87%,rgba(0,190,255,.11))}
+#vhsOverlay:before{inset:-35% -2%;opacity:.9;
+  background:
+    repeating-linear-gradient(to bottom,transparent 0px,transparent 31px,rgba(225,235,245,.13) 32px,transparent 34px,transparent 78px),
+    repeating-linear-gradient(90deg,rgba(255,0,35,.025) 0px,transparent 3px,rgba(0,170,255,.025) 6px,transparent 10px);
+  animation:vhsTrack 4.8s steps(12,end) infinite}
+#vhsOverlay:after{height:3px;background:rgba(255,255,255,.68);
+  box-shadow:0 0 10px rgba(255,255,255,.5),0 0 22px rgba(80,170,255,.18);
+  animation:vhsHead 5.2s steps(1,end) infinite}
+#grain{opacity:.28}
+canvas#grain{opacity:.23;mix-blend-mode:soft-light}
+@keyframes vhsTrack{
+  0%{transform:translate(-1.2%,-14%)}
+  24%{transform:translate(.8%,-5%)}
+  25%{transform:translate(-.6%,-3%)}
+  62%{transform:translate(.9%,7%)}
+  100%{transform:translate(-.8%,14%)}
+}
+@keyframes vhsHead{
+  0%,100%{top:8%;opacity:0}
+  17%{top:31%;opacity:.65}
+  18%{top:32%;opacity:0}
+  42%{top:54%;opacity:.2}
+  43%{opacity:0}
+  63%{top:76%;opacity:.5}
+  64%{opacity:0}
+}
