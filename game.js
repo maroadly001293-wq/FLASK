@@ -199,7 +199,7 @@ function loop(){
     document.getElementById('timer').textContent = [s/3600|0, (s/60|0)%60, s%60].map(n=>String(n).padStart(2,'0')).join(':');
     document.getElementById('batbar').firstChild.style.width = Math.max(8, 80 - recT/40) + '%';
   }
-  const n = new Date(); document.getElementById('clock').textContent = n.toISOString().slice(0,10)+' '+n.toTimeString().slice(0,8);
+  const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
 loop();
 
