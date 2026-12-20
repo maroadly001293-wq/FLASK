@@ -40,7 +40,7 @@ Player.load = function(scene, url, done){
         meshes.push(o);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(mt=>{
-          if(mt.map){ mt.map.encoding = THREE.LinearEncoding; }
+          // Keep GLTFLoader's per-texture color-space settings (base-color maps are sRGB; data maps stay linear).
           if(mt.metalness !== undefined) mt.metalness = 0;
           mt.needsUpdate = true;
         });
