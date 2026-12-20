@@ -1,0 +1,193 @@
+// ============ الشخصية (Bill) : تحميل + أنيميشن بالكود + أماكن الكاميرا ============
+// النموذج: INS_S Bill (gmod/garry's mod) - Sketchfab - CC BY 4.0
+// محور الشخصية (frame الشخصية): X = يسار الشخصية ، Y = فوق ، Z = أمام الشخصية. الوحدات: إنش ثم نضربها بـ 0.0254
+(function(){
+const IN = 0.0254;
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+const Player = { ready:false, group:null, bones:{}, headMeshes:[], anchors:{}, onReady:null };
+window.Player = Player;
+
+const BONE_RE = /Bip01_(Pelvis|Spine|Spine1|Spine2|Spine4|Neck1|Head1|L_Clavicle|R_Clavicle|L_Thigh|L_Calf|L_Foot|R_Thigh|R_Calf|R_Foot|L_UpperArm|L_Forearm|L_Hand|R_UpperArm|R_Forearm|R_Hand)_\d+$/;
+const _q = new THREE.Quaternion(), _inh = new THREE.Quaternion(), _inv = new THREE.Quaternion();
+const _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const UP = new THREE.Vector3(0,1,0);
+let skelRoot = null, rootParentW = new THREE.Quaternion();
+const D = {};            // الدوران المطلوب لكل عظمة (x,y,z بالراديان في frame الشخصية)
+let pelvisOff = new THREE.Vector3();
+
+Player.load = function(scene, url, done){
+  const loader = new THREE.GLTFLoader();
+  loader.load(url, gltf=>{
+    const model = gltf.scene;
+    const g = new THREE.Group();      // موضع ودوران الشخصية في العالم
+    const sg = new THREE.Group();     // التصغير إلى متر
+    g.add(sg); sg.add(model); scene.add(g);
+    g.updateMatrixWorld(true);
+
+    const meshes = [];
+    model.traverse(o=>{
+      if(o.isBone){
+        const m = o.name.match(BONE_RE);
+        if(m){
+          Player.bones[m[1]] = o;
+          D[m[1]] = [0,0,0];
+        }
+      }
+      if(o.isMesh || o.isSkinnedMesh){
+        o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false;
+        meshes.push(o);
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(mt=>{
+          if(mt.map){ mt.map.encoding = THREE.LinearEncoding; }
+          if(mt.metalness !== undefined) mt.metalness = 0;
+          mt.needsUpdate = true;
+        });
+        if(/Eyeball|headwear|Skin_beige/.test(mats[0].name)) Player.headMeshes.push(o);
+      }
+    });
+
+    // الهيكل: نجد جذر العظام
+    model.traverse(o=>{ if(o.isBone && !skelRoot && !(o.parent && o.parent.isBone)) skelRoot = o; });
+    model.updateMatrixWorld(true);
+    rootParentW.copy(skelRoot.parent.getWorldQuaternion(new THREE.Quaternion()));
+
+    // نحفظ حالة الراحة لكل العظام
+    model.traverse(o=>{
+      if(!o.isBone) return;
+      o.userData.restQ = o.quaternion.clone();
+      o.userData.restPos = o.position.clone();
+      o.userData.restW = o.getWorldQuaternion(new THREE.Quaternion());
+      o.userData.restWP = o.getWorldPosition(new THREE.Vector3());
+      o.userData.cw = o.userData.restW.clone();
+    });
+
+    // أماكن الكاميرا: نحسبها من الموديل نفسه (إزاحة بالإنش عن العظمة في وضع الراحة)
+    const box = o=>{ o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone(); };
+    const find = re => meshes.find(m=>re.test((Array.isArray(m.material)?m.material[0]:m.material).name));
+    const eL = box(find(/Eyeball_L/)), eR = box(find(/Eyeball_R/));
+    const eyeC = eL.getCenter(new THREE.Vector3()).add(eR.getCenter(new THREE.Vector3())).multiplyScalar(.5);
+    const hw = box(find(/headwear/));
+    const headP = Player.bones.Head1.userData.restWP, spineP = Player.bones.Spine4.userData.restWP;
+    Player.anchors = {
+      eyes:   { bone:'Head1',  off: new THREE.Vector3(eyeC.x, eyeC.y, eyeC.z + 1.3).sub(headP) },
+      helmet: { bone:'Head1',  off: new THREE.Vector3(hw.min.x*0.3, hw.max.y + 0.7, hw.max.z*0.55).sub(headP) },
+      chest:  { bone:'Spine4', off: new THREE.Vector3(0, spineP.y - 1.2, 7.6).sub(spineP) }
+    };
+    Player.eyeRest = eyeC.clone();
+    pelvisOff.set(0,0,0);
+
+    sg.scale.setScalar(IN);
+    Player.group = g; Player.model = model;
+    Player.ready = true;
+    if(done) done(gltf);
+  }, undefined, err=>{ if(window.S) S('تعذر تحميل الشخصية: '+(err&&err.message||err), true); });
+};
+
+Player.setHeadHidden = function(hide){
+  Player.headMeshes.forEach(m=>{
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    mats.forEach(mt=>{ mt.colorWrite = !hide; mt.depthWrite = !hide; });
+  });
+};
+
+function walk(b, pW){
+  const ud = b.userData, key = b.userData.key;
+  if(key){
+    _inh.copy(pW).multiply(ud.restQ);
+    const d = D[key];
+    _e.set(d[0], d[1], d[2], 'YXZ');
+    _q.setFromEuler(_e);
+    ud.cw.copy(_q).multiply(_inh);
+    _inv.copy(pW).invert();
+    b.quaternion.copy(_inv).multiply(ud.cw);
+    if(key === 'Pelvis'){ _v.copy(pelvisOff).applyQuaternion(_inv); b.position.copy(ud.restPos).add(_v); }
+  } else {
+    ud.cw.copy(pW).multiply(b.quaternion);
+  }
+  const cw = ud.cw;
+  for(let i=0;i<b.children.length;i++){ const c = b.children[i]; if(c.isBone) walk(c, cw); }
+}
+
+// يحسب وضع الجسم من حالة اللاعب ثم يطبقه على العظام
+Player.update = function(P, CFG, mode, dt){
+  if(!Player.ready) return;
+  const B = Player.bones;
+  for(const k in B) B[k].userData.key = k;
+
+  const sp = P.speedNow;
+  const walkK = clamp(sp/CFG.walkSpeed, 0, 1);
+  const runK  = clamp((sp-CFG.walkSpeed)/(CFG.runSpeed-CFG.walkSpeed), 0, 1);
+  const dirF = -P.dirY, sgn = dirF >= -0.15 ? 1 : -1;
+  const phi = P.bob, t = P.t;
+  const sL = Math.sin(phi), sR = Math.sin(phi+Math.PI), cL = Math.cos(phi), cR = Math.cos(phi+Math.PI);
+
+  const aLeg = (0.36 + 0.42*runK) * Math.pow(walkK, .8) * (0.55 + 0.45*Math.abs(dirF));
+  const aArm = (0.30 + 0.55*runK) * Math.pow(walkK, .8);
+  const kneeA = (0.55 + 0.9*runK) * walkK;
+  const breathe = Math.sin(t*1.6) * (1-walkK*.6);
+
+  // ---- الحوض ----
+  const pelYaw = -(0.07 + 0.08*runK) * sL * walkK * sgn;
+  const legLen = 35;
+  const drop = legLen*(1-Math.cos(aLeg)) * 0.8 * (1-0.6*runK) * (1-Math.cos(2*phi))/2;
+  pelvisOff.set(0.5*sL*walkK, -(drop + 1.6*runK*walkK + 0.25*(1-walkK)*(0.5+0.5*breathe)*0.2), 0);
+  D.Pelvis = [ -0.02*walkK, pelYaw, 0.035*walkK*cL ];
+
+  // ---- العمود الفقري ----
+  const lean = (0.03 + 0.17*runK)*walkK*sgn + (-P.camPitch*0.12);
+  const twist = -pelYaw * 1.15 / 3;
+  D.Spine  = [ lean*.30, twist, 0 ];
+  D.Spine1 = [ lean*.30 + 0.004*breathe, twist, 0 ];
+  D.Spine2 = [ lean*.40 + 0.012*breathe, twist, 0 ];
+  D.Spine4 = [ 0.006*breathe, 0, 0 ];
+
+  // ---- الرأس والرقبة (يتبع اتجاه النظر) ----
+  const headYaw = clamp(wrapA(P.camYaw - P.bodyYaw), -1.15, 1.15);
+  const hp = -P.camPitch;
+  D.Neck1 = [ hp*0.32, headYaw*0.35, 0 ];
+  D.Head1 = [ hp*0.55 - lean*0.5, headYaw*0.65, 0 ];
+
+  // ---- الأرجل ----
+  const f1 = sgn*aLeg*sL, f2 = sgn*aLeg*sR;
+  const k1 = 0.10 + kneeA*Math.max(0, cL), k2 = 0.10 + kneeA*Math.max(0, cR);
+  D.L_Thigh = [ -f1, 0, 0 ];  D.R_Thigh = [ -f2, 0, 0 ];
+  D.L_Calf  = [  k1, 0, 0 ];  D.R_Calf  = [  k2, 0, 0 ];
+  D.L_Foot  = [ (f1 - k1)*0.75, 0, 0 ]; D.R_Foot = [ (f2 - k2)*0.75, 0, 0 ];
+
+  // ---- الذراعان ----
+  const e1 = 0.28 + (0.18 + 1.0*runK)*walkK, e2 = e1;
+  D.L_Clavicle = [0,0, -0.01*breathe]; D.R_Clavicle = [0,0, 0.01*breathe];
+  D.L_UpperArm = [  sgn*aArm*sL + 0.02*breathe, 0, 0 ];
+  D.R_UpperArm = [  sgn*aArm*sR + 0.02*breathe, 0, 0 ];
+  D.L_Forearm  = [ -(e1 + 0.12*aArm*(sL+1)), 0, 0 ];
+  D.R_Forearm  = [ -(e2 + 0.12*aArm*(sR+1)), 0, 0 ];
+  D.L_Hand = [ -0.15, 0, 0 ]; D.R_Hand = [ -0.15, 0, 0 ];
+
+  // ---- نطبّق على الهيكل ----
+  walk(skelRoot, rootParentW);
+
+  // ---- موضع وتوجيه الشخصية في العالم ----
+  const g = Player.group;
+  g.position.set(P.x, 0, P.z);
+  g.rotation.y = P.bodyYaw + Math.PI;     // الموديل ينظر لـ +Z ونحن نريده يواجه اتجاه اللاعب
+  g.updateMatrixWorld(true);
+
+  // إظهار/إخفاء الرأس حسب المنظور
+  if(Player._headHidden !== mode.hideHead){ Player._headHidden = mode.hideHead; Player.setHeadHidden(mode.hideHead); }
+};
+
+// موضع الكاميرا في العالم لمنظور معيّن (يتبع العظمة ويميل معها)
+Player.anchorWorld = function(modeKey, out){
+  const a = Player.anchors[modeKey]; if(!a) return false;
+  const b = Player.bones[a.bone], ud = b.userData;
+  b.getWorldPosition(out);
+  _inv.copy(ud.restW).invert();
+  _q.copy(ud.cw).multiply(_inv);                       // دوران العظمة الصافي عن وضع الراحة
+  _v2.copy(a.off).applyQuaternion(_q).multiplyScalar(IN);
+  _v2.applyAxisAngle(UP, Player.group.rotation.y);
+  out.add(_v2);
+  return true;
+};
+})();

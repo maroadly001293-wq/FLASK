@@ -2,14 +2,14 @@
 (function(){
 // ============ إعدادات الـ bodycam (عدّل الأرقام كما تشاء) ============
 const CFG = {
-  walkSpeed: 2.8,        // سرعة المشي
-  runSpeed: 5.0,         // سرعة الركض
+  walkSpeed: 2.4,        // سرعة المشي
+  runSpeed: 4.8,         // سرعة الركض
   fov: 82,               // زاوية الرؤية (أكبر = عدسة أوسع)
   camHeight: 1.45,       // ارتفاع الكاميرا (على الصدر)
   bobWalk: 0.078,        // قوة اهتزاز المشي
   bobRun: 0.145,          // قوة اهتزاز الركض
-  stepFreqWalk: 5.4,     // سرعة الخطوات
-  stepFreqRun: 7.4,
+  stepFreqWalk: 7.4,     // سرعة الخطوات
+  stepFreqRun: 10.2,
   rollAmount: 0.065,     // ميلان الكاميرا أثناء المشي
   turnRoll: 0.72,        // ميلان عند الدوران
   lagYaw: 2.8,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
@@ -35,7 +35,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0d10);
 scene.fog = new THREE.FogExp2(0x0b0d10, 0.045);
-const camera = new THREE.PerspectiveCamera(CFG.fov, 1, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(CFG.fov, 1, 0.03, 200);
 scene.add(camera);
 
 // أرضية بشبكة
@@ -61,7 +61,7 @@ const boxMat = new THREE.MeshStandardMaterial({color:0x4a4f57, roughness:.9});
 // إضاءة خافتة + كشاف على الكاميرا
 scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.35));
 const flash = new THREE.SpotLight(0xfff2dd, 2.2, 40, 0.5, 0.45, 1.2);
-flash.castShadow = true; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
+flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 0.02; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
 camera.add(flash); flash.position.set(0.15,-0.1,0);
 flash.target.position.set(0,0,-5); camera.add(flash.target);
 
@@ -74,8 +74,45 @@ const capBot = new THREE.Mesh(new THREE.SphereGeometry(.35,16,12), bm); capBot.p
 [cyl,capTop,capBot].forEach(m=>{ m.castShadow = true; m.material.colorWrite = false; body.add(m); });
 body.position.y = .85; scene.add(body);
 
+// ============ المناظير الثلاثة ============
+// posK/rotK = قوة الاهتزاز الإضافي بالكود فوق حركة العظام ، lag = تأخر الكاميرا ، frame = إطار التسجيل (REC + حبيبات)
+const MODES = {
+  chest:  { label:'CAM-01 CHEST',  btn:'CHEST',  fov:82, lagYaw:3.5, lagPitch:3.8, posK:.45, rotK:1.0, hideHead:false },
+  helmet: { label:'CAM-02 HELMET', btn:'HELMET', fov:92, lagYaw:6.5, lagPitch:7.0, posK:.28, rotK:.70, hideHead:true  },
+  eyes:   { label:'EYES',          btn:'EYES',   fov:74, lagYaw:16,  lagPitch:16,  posK:.12, rotK:.30, hideHead:true  }
+};
+const ORDER = ['chest','helmet','eyes'];
+let modeKey = 'chest', M = MODES.chest;
+const camBtn = document.getElementById('camBtn');
+function setMode(k){
+  if(!MODES[k]) return;
+  modeKey = k; M = MODES[k];
+  document.body.classList.remove('mode-chest','mode-helmet','mode-eyes'); document.body.classList.add('mode-'+k);
+  if(camBtn) camBtn.textContent = '📷 ' + M.btn;
+  const lbl = document.getElementById('camName'); if(lbl) lbl.textContent = M.label;
+  document.body.classList.add('camflash'); setTimeout(()=>document.body.classList.remove('camflash'), 160);
+}
+function cycleMode(){ setMode(ORDER[(ORDER.indexOf(modeKey)+1)%ORDER.length]); }
+if(camBtn){
+  camBtn.addEventListener('touchstart',e=>{ e.stopPropagation(); e.preventDefault(); },{passive:false});
+  camBtn.addEventListener('touchend',e=>{ e.stopPropagation(); e.preventDefault(); cycleMode(); },{passive:false});
+  camBtn.addEventListener('click',cycleMode);
+}
+addEventListener('keydown',e=>{ if(e.repeat) return;
+  if(e.code==='KeyC') cycleMode();
+  else if(e.code==='Digit1') setMode('chest'); else if(e.code==='Digit2') setMode('helmet'); else if(e.code==='Digit3') setMode('eyes'); });
+
+// ============ تحميل الشخصية ============
+if(window.Player && THREE.GLTFLoader){
+  Player.load(scene, 'models/bill.glb?v=1', ()=>{
+    scene.remove(body);
+    if(window.S) S('الشخصية ✓');
+  });
+} else if(window.S) S('GLTFLoader/Player غير محمّل', true);
+
+
 // ============ حالة اللاعب ============
-const P = {x:0,z:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bob:0, speedNow:0, turnVel:0, t:0};
+const P = {x:0,z:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
 const keys = {}; let moveVec = {x:0,y:0}; let running = false; let active = false;
 
 // ============ التحكم ============
@@ -163,7 +200,7 @@ function loop(){
     const target = mag * (running ? CFG.runSpeed : CFG.walkSpeed);
     P.speedNow += (target - P.speedNow) * (1 - Math.exp(-3.6*dt));
     if(mag>0.01){
-      const nx = ix/Math.hypot(ix,iy), ny = iy/Math.hypot(ix,iy);
+      const nx = ix/Math.hypot(ix,iy), ny = iy/Math.hypot(ix,iy); P.dirX = nx; P.dirY = ny;
       const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
       P.x += (nx*cos + ny*sin) * P.speedNow * dt;
       P.z += (-nx*sin + ny*cos) * P.speedNow * dt;
@@ -173,9 +210,10 @@ function loop(){
   // الكبسولة
   body.position.x = P.x; body.position.z = P.z; body.rotation.y = P.yaw;
 
-  // تأخر الكاميرا (إحساس أنها مربوطة بالصدر)
-  P.camYaw += (P.yaw - P.camYaw) * (1 - Math.exp(-CFG.lagYaw*dt));
-  P.camPitch += (P.pitch - P.camPitch) * (1 - Math.exp(-CFG.lagPitch*dt));
+  // الجسم يلحق اتجاه اللاعب بتأخر خفيف ، والكاميرا لها تأخرها الخاص حسب المنظور
+  P.bodyYaw += (P.yaw - P.bodyYaw) * (1 - Math.exp(-3.5*dt));
+  P.camYaw += (P.yaw - P.camYaw) * (1 - Math.exp(-M.lagYaw*dt));
+  P.camPitch += (P.pitch - P.camPitch) * (1 - Math.exp(-M.lagPitch*dt));
   const yawLag = P.yaw - P.camYaw;
 
   // اهتزاز الخطوات
@@ -184,27 +222,36 @@ function loop(){
   const freq = CFG.stepFreqWalk + (CFG.stepFreqRun - CFG.stepFreqWalk)*run;
   P.bob += dt * freq * (P.speedNow > 0.1 ? 1 : 0);
   const amp = (CFG.bobWalk + (CFG.bobRun - CFG.bobWalk)*run) * Math.min(1, P.speedNow/1.0);
-  // خطوة غير منتظمة قليلاً
   const irregular = 1 + 0.32*Math.sin(P.t*1.25) + 0.20*Math.sin(P.t*2.4+1);
   const bobY = -Math.abs(Math.sin(P.bob)) * amp * irregular;
   const bobX = Math.cos(P.bob) * amp * 0.7;
   const bobRoll = Math.cos(P.bob) * CFG.rollAmount * moving * irregular;
-  // تنفس وارتجاف عند الوقوف وأثناء الحركة
   const breathY = Math.sin(P.t*1.6) * CFG.breathe;
   const swayX = (Math.sin(P.t*0.9) + Math.sin(P.t*2.3+2)*.5) * CFG.sway;
   const swayR = Math.sin(P.t*0.7+1) * CFG.sway * 3;
-
-  // ميلان عند الدوران السريع
   P.turnVel *= Math.exp(-3.0*dt);
   const turnRoll = Math.max(-1,Math.min(1, P.turnVel*3)) * CFG.turnRoll * 0.1;
 
-  camera.position.set(P.x + bobX*Math.cos(P.yaw) + swayX, CFG.camHeight + bobY + breathY, P.z - bobX*Math.sin(P.yaw));
+  // أنيميشن الشخصية ثم مكان الكاميرا
+  const anchor = new THREE.Vector3();
+  let haveAnchor = false;
+  if(window.Player && Player.ready){
+    Player.update(P, CFG, M, dt);
+    haveAnchor = Player.anchorWorld(modeKey, anchor);
+  }
+  if(!haveAnchor) anchor.set(P.x, CFG.camHeight, P.z);
+
+  const pk = M.posK, rk = M.rotK;
+  camera.position.set(
+    anchor.x + (bobX*Math.cos(P.yaw) + swayX)*pk,
+    anchor.y + (bobY + breathY)*pk,
+    anchor.z + (-bobX*Math.sin(P.yaw))*pk );
   camera.rotation.order = 'YXZ';
   camera.rotation.y = P.camYaw;
-  camera.rotation.x = P.camPitch + bobY*0.6 + breathY*2;
-  camera.rotation.z = bobRoll + turnRoll + swayR + yawLag*0.15;
-  // الكاميرا في مقدمة الصدر
-  camera.position.x += -Math.sin(P.camYaw)*0.25; camera.position.z += -Math.cos(P.camYaw)*0.25;
+  camera.rotation.x = P.camPitch + (bobY*0.6 + breathY*2)*rk;
+  camera.rotation.z = (bobRoll + turnRoll + swayR + yawLag*0.15)*rk;
+  if(Math.abs(camera.fov - M.fov) > 0.05){ camera.fov += (M.fov - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
+  if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
   renderer.render(scene, camera);
 
@@ -216,6 +263,7 @@ function loop(){
   }
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
+window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, dbg:null };
 loop();
 
 function startGame(){

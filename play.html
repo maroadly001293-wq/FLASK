@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>BODYCAM</title>
-<link rel="stylesheet" href="style.css?v=20261220-vhs3">
+<link rel="stylesheet" href="style.css?v=20261220-cams1">
 </head>
-<body>
+<body class="mode-chest">
 <canvas id="view"></canvas>
 <canvas id="grain"></canvas>
 <div id="vignette"></div>
@@ -16,20 +16,22 @@
 <div id="hud">
   <div id="rec"><span class="dot"></span> REC <span id="timer">00:00:00</span></div>
   <div id="bat">BAT <span id="batbar"><i></i></span></div>
-  <div id="date">CAM-01 &nbsp; <span id="clock"></span></div>
+  <div id="date"><span id="camName">CAM-01 CHEST</span> &nbsp; <span id="clock"></span></div>
 </div>
 
+<div id="camBtn">📷 CHEST</div>
 <div id="lookHint">النظر ◂ اسحب هنا</div>
 <div id="stickBase"><div id="stickKnob"></div></div>
 
 <div id="start">
   <h1>BODYCAM</h1>
   <p>اللمس: اسحب باليسار للحركة، وباليمين للنظر</p>
-  <p>الكمبيوتر: WASD للحركة، الفأرة للنظر، Shift للركض</p>
+  <p>الكمبيوتر: WASD للحركة، الفأرة للنظر، Shift للركض، C لتغيير الكاميرا (الصدر / الخوذة / العينين)</p>
+  <p>اللمس: زر 📷 في الأعلى يغيّر الكاميرا</p>
   <button id="startBtn">ابدأ التسجيل</button>
   <div id="status" style="direction:ltr;font-size:14px;line-height:1.6"></div>
   <p id="err" style="display:none;color:#ff6b6b;direction:ltr;font-size:14px"></p>
-  <small>v4 &nbsp; Made by Pablo with love MP001293 ✌</small>
+  <small>v5 &nbsp; Made by Pablo with love MP001293 ✌<br>Model: "INS_S Bill gmod/garry's mod" by Someone (Sketchfab) — CC BY 4.0</small>
 </div>
 
 <script>
@@ -39,6 +41,8 @@ window.addEventListener('unhandledrejection',function(e){var err=document.getEle
 </script>
 <script>S("JS ✓");</script>
 <script src="three.min.js" onerror="S('تعذر تحميل Three.js',true)"></script>
-<script src="game.js?v=20261220-motion2" onerror="S('تعذر تحميل game.js',true)"></script>
+<script src="GLTFLoader.js" onerror="S('تعذر تحميل GLTFLoader',true)"></script>
+<script src="player.js?v=1" onerror="S('تعذر تحميل player.js',true)"></script>
+<script src="game.js?v=20261220-cams1" onerror="S('تعذر تحميل game.js',true)"></script>
 </body>
 </html>

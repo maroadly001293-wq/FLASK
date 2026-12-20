@@ -34,3 +34,19 @@ canvas#grain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;o
 #start button{padding:14px 34px;font-size:20px;background:#e02020;color:#fff;border:0;border-radius:6px;font-family:inherit}
 #start small{opacity:.5;margin-top:18px}
 #lookHint{position:fixed;right:20px;bottom:18px;color:rgba(255,255,255,.35);font-size:14px;pointer-events:none}
+
+/* ===== أزرار ومناظير الكاميرا ===== */
+#camBtn{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:6;padding:8px 18px;border:1px solid rgba(255,255,255,.4);border-radius:20px;background:rgba(0,0,0,.45);color:#fff;font-size:15px;letter-spacing:2px;direction:ltr;pointer-events:auto;cursor:pointer}
+body.camflash canvas#view{filter:brightness(2.4) contrast(.5) !important}
+/* منظور الصدر = الشكل الحالي (إطار REC + حبيبات + VHS) */
+/* منظور الخوذة: صورة أنظف وأقل حبيبات ولون بارد */
+body.mode-helmet canvas#view{filter:contrast(1.1) saturate(.7) brightness(1.04) hue-rotate(-6deg)}
+body.mode-helmet #grain{opacity:.015}
+body.mode-helmet #vhsOverlay{opacity:.07}
+body.mode-helmet #hud{color:#c8ffd8}
+body.mode-helmet #rec .dot{background:#2bd45a}
+body.mode-helmet #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 48%,rgba(0,0,0,.5) 82%,rgba(0,0,0,.85) 100%)}
+/* منظور العينين: بدون إطار تصوير أبداً */
+body.mode-eyes #hud,body.mode-eyes #grain,body.mode-eyes #vhsOverlay{display:none}
+body.mode-eyes canvas#view{filter:none}
+body.mode-eyes #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 62%,rgba(0,0,0,.28) 100%)}
