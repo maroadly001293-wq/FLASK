@@ -1,3 +1,5 @@
+
+(function(){
 // ============ إعدادات الـ bodycam (عدّل الأرقام كما تشاء) ============
 const CFG = {
   walkSpeed: 3.0,        // سرعة المشي
@@ -18,10 +20,16 @@ const CFG = {
   mouseSens: 0.0022
 };
 
+if(typeof THREE==='undefined'){ throw new Error('مكتبة three.min.js لم تُحمَّل - تأكد أنها في نفس المجلد'); }
+if(window.S) S('Three.js ✓');
 // ============ المشهد ============
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:false});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const touchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+let renderer;
+try{ renderer = new THREE.WebGLRenderer({canvas, antialias:false}); }
+catch(e){ if(window.S) S('WebGL ✗',true); throw new Error('المتصفح لا يدعم WebGL أو هو معطّل'); }
+if(window.S) S('WebGL ✓');
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchDevice ? 1 : 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -53,7 +61,7 @@ const boxMat = new THREE.MeshStandardMaterial({color:0x4a4f57, roughness:.9});
 // إضاءة خافتة + كشاف على الكاميرا
 scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.35));
 const flash = new THREE.SpotLight(0xfff2dd, 2.2, 40, 0.5, 0.45, 1.2);
-flash.castShadow = true; flash.shadow.mapSize.set(512,512);
+flash.castShadow = true; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
 camera.add(flash); flash.position.set(0.15,-0.1,0);
 flash.target.position.set(0,0,-5); camera.add(flash.target);
 
@@ -61,9 +69,9 @@ flash.target.position.set(0,0,-5); camera.add(flash.target);
 const body = new THREE.Group();
 const bm = new THREE.MeshStandardMaterial({color:0xcccccc});
 const cyl = new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,1.0,16), bm);
-const top = new THREE.Mesh(new THREE.SphereGeometry(.35,16,12), bm); top.position.y = .5;
-const bot = new THREE.Mesh(new THREE.SphereGeometry(.35,16,12), bm); bot.position.y = -.5;
-[cyl,top,bot].forEach(m=>{ m.castShadow = true; m.material.colorWrite = false; body.add(m); });
+const capTop = new THREE.Mesh(new THREE.SphereGeometry(.35,16,12), bm); capTop.position.y = .5;
+const capBot = new THREE.Mesh(new THREE.SphereGeometry(.35,16,12), bm); capBot.position.y = -.5;
+[cyl,capTop,capBot].forEach(m=>{ m.castShadow = true; m.material.colorWrite = false; body.add(m); });
 body.position.y = .85; scene.add(body);
 
 // ============ حالة اللاعب ============
@@ -71,9 +79,9 @@ const P = {x:0,z:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bob:0, speedNow:0, tur
 const keys = {}; let moveVec = {x:0,y:0}; let running = false; let active = false;
 
 // ============ التحكم ============
-addEventListener('keydown',e=>keys[e.code]=true);
+addEventListener('keydown',e=>{ if(active && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)) e.preventDefault(); keys[e.code]=true; });
 addEventListener('keyup',e=>keys[e.code]=false);
-canvas.addEventListener('click',()=>{ if(active && !(navigator.maxTouchPoints>0)) canvas.requestPointerLock && canvas.requestPointerLock(); });
+canvas.addEventListener('click',()=>{ if(active && !touchDevice && canvas.requestPointerLock){ try{ const lock=canvas.requestPointerLock(); if(lock && lock.catch) lock.catch(()=>{}); }catch(e){} } });
 addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas){ look(e.movementX*CFG.mouseSens, e.movementY*CFG.mouseSens); }
 });
@@ -85,6 +93,13 @@ function look(dx,dy){
 const base = document.getElementById('stickBase'), knob = document.getElementById('stickKnob');
 let moveId = null, lookId = null, mo = {x:0,y:0}, lastLook = {x:0,y:0};
 function restStick(){ base.style.display='block'; base.style.left='95px'; base.style.top=(innerHeight-115)+'px'; base.style.opacity='.45'; knob.style.transform='translate(0,0)'; }
+function clearInputs(){
+  for(const code in keys) keys[code]=false;
+  moveVec={x:0,y:0}; moveId=null; lookId=null;
+  base.style.display='none';
+}
+addEventListener('blur',clearInputs);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) clearInputs(); });
 addEventListener('resize',()=>{ if(active && moveId===null) restStick(); });
 addEventListener('touchstart',e=>{
   if(!active) return;
@@ -194,7 +209,7 @@ function loop(){
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة
-  grainT += dt; if(grainT>0.05){ grainT=0; drawGrain(); }
+  if(active){ grainT += dt; if(grainT>0.05){ grainT=0; drawGrain(); } }
   if(active){ recT += dt; const s = recT|0;
     document.getElementById('timer').textContent = [s/3600|0, (s/60|0)%60, s%60].map(n=>String(n).padStart(2,'0')).join(':');
     document.getElementById('batbar').firstChild.style.width = Math.max(8, 80 - recT/40) + '%';
@@ -203,8 +218,20 @@ function loop(){
 }
 loop();
 
-document.getElementById('startBtn').addEventListener('click',()=>{
+function startGame(){
+  if(active) return;
   document.getElementById('start').style.display='none'; active = true;
-  if('ontouchstart' in window || navigator.maxTouchPoints>0){ restStick(); try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }catch(e){} }
-  if(!('ontouchstart' in window) && !(navigator.maxTouchPoints>0) && canvas.requestPointerLock) canvas.requestPointerLock();
-});
+  if(touchDevice){
+    restStick();
+    try{ const fs=document.documentElement.requestFullscreen; if(fs){ const result=fs.call(document.documentElement); if(result && result.catch) result.catch(()=>{}); } }catch(e){}
+  } else if(canvas.requestPointerLock){
+    try{ const lock=canvas.requestPointerLock(); if(lock && lock.catch) lock.catch(()=>{}); }catch(e){}
+  }
+}
+const sb = document.getElementById('startBtn');
+sb.onclick = startGame;
+sb.addEventListener('touchend',function(e){ e.preventDefault(); startGame(); },{passive:false});
+if(window.S) S('الزر جاهز ✓');
+
+})();
+
