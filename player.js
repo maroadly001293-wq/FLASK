@@ -28,11 +28,13 @@ Player.load = function(scene, url, done){
   skelRoot = null;
   for(const k in D) delete D[k];
   const loader = new THREE.GLTFLoader();
+  let pendingGroup = null;
   loader.load(url, gltf=>{
     try {
     const model = gltf.scene;
     if(!model) throw new Error('ملف الشخصية لا يحتوي على مشهد GLTF');
     const g = new THREE.Group();      // موضع ودوران الشخصية في العالم
+    pendingGroup = g;
     const sg = new THREE.Group();     // التصغير إلى متر
     g.add(sg); sg.add(model); scene.add(g);
     g.updateMatrixWorld(true);
@@ -81,8 +83,8 @@ Player.load = function(scene, url, done){
     // أماكن الكاميرا: نحسبها من الموديل نفسه (إزاحة بالإنش عن العظمة في وضع الراحة)
     const box = o=>{
       if(!o || !o.geometry) return null;
-      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      return o.geometry.boundingBox ? o.geometry.boundingBox.clone() : null;
+      // Use world/model-space bounds so mesh transforms are included.
+      return new THREE.Box3().setFromObject(o);
     };
     const find = re => meshes.find(m=>{
       const mats = (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
@@ -111,7 +113,7 @@ Player.load = function(scene, url, done){
     if(done) done(gltf);
     } catch(err) {
       Player.ready = false;
-      if(Player.group) scene.remove(Player.group);
+      if(pendingGroup) scene.remove(pendingGroup);
       Player.group = null;
       if(window.S) S('تعذر تجهيز الشخصية: '+(err&&err.message||err), true);
       console.error('Player setup failed:', err);
