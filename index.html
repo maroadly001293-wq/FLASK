@@ -48,13 +48,16 @@ canvas#grain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;o
   <p>اللمس: اسحب باليسار للحركة، وباليمين للنظر</p>
   <p>الكمبيوتر: WASD للحركة، الفأرة للنظر، Shift للركض</p>
   <button id="startBtn">ابدأ التسجيل</button>
+  <div id="status" style="direction:ltr;font-size:14px;line-height:1.6"></div>
   <p id="err" style="display:none;color:#ff6b6b;direction:ltr;font-size:14px"></p>
-  <small>Made by Pablo with love MP001293 ✌</small>
+  <small>v3 &nbsp; Made by Pablo with love MP001293 ✌</small>
 </div>
 
 <script>
+window.S=function(t,bad){var s=document.getElementById('status');if(!s)return;var d=document.createElement('div');d.textContent=t;d.style.color=bad?'#ff6b6b':'#7CFC9A';s.appendChild(d);};
 window.onerror=function(m,u,l){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='خطأ: '+m+' (سطر '+l+')';}};
 </script>
+<script>S("JS ✓");</script>
 <script>
 /**
  * @license
@@ -86,11 +89,13 @@ const CFG = {
 };
 
 if(typeof THREE==='undefined'){ throw new Error('مكتبة three.min.js لم تُحمَّل - تأكد أنها في نفس المجلد'); }
+if(window.S) S('Three.js ✓');
 // ============ المشهد ============
 const canvas = document.getElementById('view');
 let renderer;
 try{ renderer = new THREE.WebGLRenderer({canvas, antialias:false}); }
-catch(e){ throw new Error('المتصفح لا يدعم WebGL أو هو معطّل'); }
+catch(e){ if(window.S) S('WebGL ✗',true); throw new Error('المتصفح لا يدعم WebGL أو هو معطّل'); }
+if(window.S) S('WebGL ✓');
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -273,11 +278,16 @@ function loop(){
 }
 loop();
 
-document.getElementById('startBtn').addEventListener('click',()=>{
+function startGame(){
+  if(active) return;
   document.getElementById('start').style.display='none'; active = true;
-  if('ontouchstart' in window || navigator.maxTouchPoints>0){ restStick(); try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }catch(e){} }
-  if(!('ontouchstart' in window) && !(navigator.maxTouchPoints>0) && canvas.requestPointerLock) canvas.requestPointerLock();
-});
+  if(navigator.maxTouchPoints>0 || 'ontouchstart' in window){ restStick(); try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }catch(e){} }
+  else if(canvas.requestPointerLock) canvas.requestPointerLock();
+}
+const sb = document.getElementById('startBtn');
+sb.onclick = startGame;
+sb.addEventListener('touchend',function(e){ e.preventDefault(); startGame(); },{passive:false});
+if(window.S) S('الزر جاهز ✓');
 
 </script>
 </body>
