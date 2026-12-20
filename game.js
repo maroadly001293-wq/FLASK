@@ -94,9 +94,9 @@ function setMode(k){
 }
 function cycleMode(){ setMode(ORDER[(ORDER.indexOf(modeKey)+1)%ORDER.length]); }
 if(camBtn){
-  camBtn.addEventListener('touchstart',e=>{ e.stopPropagation(); e.preventDefault(); },{passive:false});
-  camBtn.addEventListener('touchend',e=>{ e.stopPropagation(); e.preventDefault(); cycleMode(); },{passive:false});
-  camBtn.addEventListener('click',cycleMode);
+  // Use the browser's synthesized click for both mouse and touch.
+  // A separate touchend handler caused some phones to switch twice.
+  camBtn.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cycleMode(); });
 }
 addEventListener('keydown',e=>{ if(e.repeat) return;
   if(e.code==='KeyC') cycleMode();
@@ -284,8 +284,7 @@ function startGame(){
   }
 }
 const sb = document.getElementById('startBtn');
-sb.onclick = startGame;
-sb.addEventListener('touchend',function(e){ e.preventDefault(); startGame(); },{passive:false});
+if(sb) sb.addEventListener('click',e=>{ e.preventDefault(); startGame(); });
 if(window.S) S('الزر جاهز ✓');
 
 })();
