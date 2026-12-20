@@ -103,6 +103,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return;
   else if(e.code==='Digit1') setMode('chest'); else if(e.code==='Digit2') setMode('helmet'); else if(e.code==='Digit3') setMode('eyes'); });
 
 // ============ تحميل الشخصية ============
+if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); }
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
     scene.remove(body);
@@ -132,6 +133,7 @@ let moveId = null, lookId = null, mo = {x:0,y:0}, lastLook = {x:0,y:0};
 function restStick(){ base.style.display='block'; base.style.left='95px'; base.style.top=(innerHeight-115)+'px'; base.style.opacity='.45'; knob.style.transform='translate(0,0)'; }
 function clearInputs(){
   for(const code in keys) keys[code]=false;
+  if(window.Weapon){Weapon.setAiming(false);Weapon.setSprinting(false);}
   moveVec={x:0,y:0}; moveId=null; lookId=null;
   base.style.display='none';
 }
@@ -140,6 +142,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden) clearInpu
 addEventListener('resize',()=>{ if(active && moveId===null) restStick(); });
 addEventListener('touchstart',e=>{
   if(!active) return;
+  if(e.target && e.target.closest && e.target.closest('#weaponControls,#camBtn')) return;
   for(const t of e.changedTouches){
     if(t.clientX < innerWidth/2 && moveId===null){
       moveId = t.identifier; mo = {x:t.clientX,y:t.clientY};
@@ -196,7 +199,8 @@ function loop(){
     if(keys.KeyW||keys.ArrowUp) iy -= 1; if(keys.KeyS||keys.ArrowDown) iy += 1;
     if(keys.KeyA||keys.ArrowLeft) ix -= 1; if(keys.KeyD||keys.ArrowRight) ix += 1;
     const mag = Math.min(1, Math.hypot(ix,iy));
-    running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9);
+    running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9) || (window.Weapon && Weapon.sprintHeld);
+    if(window.Weapon) Weapon.setSprinting(running);
     const target = mag * (running ? CFG.runSpeed : CFG.walkSpeed);
     P.speedNow += (target - P.speedNow) * (1 - Math.exp(-3.6*dt));
     if(mag>0.01){
@@ -253,6 +257,7 @@ function loop(){
   if(Math.abs(camera.fov - M.fov) > 0.05){ camera.fov += (M.fov - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
+  if(window.Weapon) Weapon.update(dt);
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة
@@ -269,6 +274,7 @@ loop();
 function startGame(){
   if(active) return;
   document.getElementById('start').style.display='none'; active = true;
+  if(window.Weapon) Weapon.setVisible(true);
   if(touchDevice){
     restStick();
     try{ const fs=document.documentElement.requestFullscreen; if(fs){ const result=fs.call(document.documentElement); if(result && result.catch) result.catch(()=>{}); } }catch(e){}
