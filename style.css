@@ -86,3 +86,8 @@ body.mode-eyes #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0
 #swapBtn{right:94px;bottom:248px;width:60px!important;height:60px!important}
 #swapBtn:disabled{opacity:.35}
 body.melee #weaponHud,body.melee #aimBtn,body.melee #reloadBtn,body.melee #inspectBtn{display:none!important}
+
+
+/* Minimal centered aiming reference */
+#crosshair{position:fixed;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);z-index:6;pointer-events:none;display:grid;place-items:center}
+#crosshair i{display:block;width:3px;height:3px;border-radius:50%;background:rgba(245,245,245,.92);box-shadow:0 0 2px rgba(0,0,0,.95),0 0 5px rgba(0,0,0,.55)}
