@@ -259,7 +259,7 @@ function loop(){
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
-  if(window.Weapon) Weapon.update(dt);
+  if(window.Weapon){ Weapon.update(dt); Weapon.holdHand(dt); }
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة

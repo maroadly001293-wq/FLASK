@@ -13,7 +13,8 @@
     aimTarget:0, aimBlend:0, sprintTarget:0, sprintBlend:0, sprintLock:0,
     shotCooldown:0, fireT:99, slideLocked:false, flashTime:0,
     kick:{z:0,vz:0,p:0,vp:0,r:0,vr:0},
-    casings:[], droppedMags:[], bones:{}, mag:null, ammoEl:null
+    casings:[], droppedMags:[], bones:{}, mag:null, ammoEl:null,
+    grip:null, holdW:0, gripPos:[-.080,.022,-.022], gripTiltDeg:-17, gripYawDeg:45, gripExtra:[0,0,0], armPad:.035
   };
   window.Weapon = Weapon;
 
@@ -189,7 +190,7 @@
     Weapon.root=new THREE.Group();
     Weapon.root.visible=false;
     camera.add(Weapon.root);
-    Weapon.base={x:.25,y:-.25,z:-.62,rx:-.035,ry:0,rz:.035};
+    Weapon.base={x:.20,y:-.20,z:-.40,rx:-.035,ry:0,rz:.035};
     Weapon.root.position.set(Weapon.base.x,Weapon.base.y,Weapon.base.z);
     Weapon.root.rotation.set(Weapon.base.rx,0,Weapon.base.rz,'YXZ');
     Weapon.flash=makeFlash();
@@ -200,7 +201,7 @@
     updateHud();
 
     const loader=new THREE.GLTFLoader();
-    loader.load('models/colt_m1911_a1.glb?v=2',gltf=>{
+    loader.load('models/colt_m1911_a1.glb?v=3',gltf=>{
       const model=gltf.scene;
       model.rotation.y=Math.PI/2;       // barrel axis (+X) -> camera forward (-Z)
       model.scale.setScalar(1.12);
@@ -214,6 +215,7 @@
       for(const k in names){ const o=find(names[k]); if(o&&o.parent) Weapon.bones[k]=setupBone(o); }
       const magNode=find(/^Magazine/i);
       if(magNode&&magNode.parent){ Weapon.mag=setupBone(magNode); }
+      Weapon.magNode=magNode;
 
       // centre the model using the REAL skinned bounds (not the unskinned mesh boxes)
       const rootInv=new THREE.Matrix4().copy(Weapon.root.matrixWorld).invert();
@@ -225,7 +227,15 @@
       Weapon.box=box;
       // refresh rest directions now that the model has its final transform
       for(const k in Weapon.bones) Weapon.bones[k]=setupBone(Weapon.bones[k].obj);
-      if(Weapon.mag) Weapon.mag=setupBone(Weapon.mag.obj);
+      if(Weapon.mag){
+        Weapon.mag=setupBone(Weapon.mag.obj);
+        // In the asset the magazine is a spare lying ~17.7 cm to the SIDE of the gun. Seat it in the grip:
+        // move it sideways (model Z) until its centre is on the gun's centre line.
+        const inv=new THREE.Matrix4().copy(model.matrixWorld).invert();
+        const mb=new THREE.Box3().setFromObject(Weapon.mag.obj).applyMatrix4(inv);
+        const mc=mb.getCenter(new THREE.Vector3());
+        Weapon.mag.seat=dirToParentLocal(Weapon.mag.obj,new THREE.Vector3(Weapon.magSeatX||0,Weapon.magSeatY||0,-mc.z));
+      }
 
       model.traverse(o=>{
         if(o.isMesh||o.isSkinnedMesh){ o.frustumCulled=false; o.castShadow=false; o.receiveShadow=false; }
@@ -246,6 +256,10 @@
       Weapon.port=new THREE.Vector3(box.max.x-.002, topY-.014, box.max.z-.075);
       Weapon.flash.position.copy(Weapon.muzzle);
       Weapon.flashLight.position.copy(Weapon.muzzle);
+      // frame (in the gun's own space) that the character's HAND bone is glued to
+      const grip=new THREE.Object3D();
+      model.add(grip); Weapon.grip=grip;
+      Weapon.setGrip(Weapon.gripPos,Weapon.gripTiltDeg,Weapon.gripExtra);
       Weapon.ready=true;
       Weapon.root.visible=!!(window.GAME&&GAME.active);
       updateHud();
@@ -254,6 +268,24 @@
       if(window.S) S('تعذر تحميل نموذج M1911: '+(err&&err.message||err),true);
       setStatus('WEAPON LOAD ERROR');
     });
+  };
+
+  // Hand frame in gun space. Hand bone axes (Bill): X = toward the fingers, Y = back of the hand (palm = -Y), Z = index -> pinky.
+  // Gripping a pistol with the right hand: fingers point to the shooter's right (+Z of the gun), the palm faces forward
+  // (+X of the gun, against the backstrap) and index -> pinky runs down the grip. The 1911 grip leans back 17 degrees.
+  Weapon.setGrip=function(pos,tiltDeg,extra){
+    const g=Weapon.grip; if(!g) return;
+    const M=new THREE.Matrix4().set( 0,-1, 0,0,
+                                     0, 0,-1,0,
+                                     1, 0, 0,0,
+                                     0, 0, 0,1);
+    const q=new THREE.Quaternion().setFromRotationMatrix(M);
+    // fingers point forward-right (hand yawed 45 deg) so they can wrap around the front strap, then lean with the grip
+    const yaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),THREE.MathUtils.degToRad(Weapon.gripYawDeg));
+    const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),THREE.MathUtils.degToRad(tiltDeg));
+    q.premultiply(yaw).premultiply(tilt);
+    if(extra){ const e=new THREE.Quaternion().setFromEuler(new THREE.Euler(extra[0],extra[1],extra[2],'XYZ')); q.multiply(e); } // extra turn in the HAND's own axes
+    g.position.set(pos[0],pos[1],pos[2]); g.quaternion.copy(q);
   };
 
   Weapon.setVisible=function(v){if(Weapon.root) Weapon.root.visible=!!v&&Weapon.ready;};
@@ -406,10 +438,11 @@
     const B=Weapon.base;
     let x=B.x,y=B.y,z=B.z,rx=B.rx,ry=B.ry,rz=B.rz;
     // aim: gun centred, slide top just under the screen centre
-    x=lerp(x,.0,A); y=lerp(y,-.112,A); z=lerp(z,-.50,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
+    const chestCam=document.body.classList.contains('mode-chest');   // chest camera sits in front of the shoulder: aim can't be centred
+    x=lerp(x,chestCam?.11:.03,A); y=lerp(y,chestCam?-.07:-.085,A); z=lerp(z,-.46,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
     // sprint: ONE hand, gun held up beside the head, muzzle raised
     const P=(window.GAME&&GAME.P)?GAME.P:null; const bob=P?P.bob:0;
-    x=lerp(x,.255+Math.cos(bob)*.007,S); y=lerp(y,-.015+Math.abs(Math.sin(bob))*.012,S); z=lerp(z,-.40,S);
+    x=lerp(x,.22+Math.cos(bob)*.007,S); y=lerp(y,-.03+Math.abs(Math.sin(bob))*.012,S); z=lerp(z,-.34,S);
     rx=lerp(rx,1.12,S); ry=lerp(ry,-.10,S); rz=lerp(rz,-.10+Math.cos(bob)*.03,S);
 
     // ---- bone channels ----
@@ -455,12 +488,12 @@
         if(F.rel&&r>=1){ stateSlide=0; bolt=0; }
       }
       const T1=1.45+L;
-      dx=kf(t,[[0,0],[.22,-.055],[1.0+L,-.055],[T1,0]]);
-      dy=kf(t,[[0,0],[.22,.01],[.52,-.05],[.84,-.05],[.90,-.035],[1.0,-.05],[1.0+L,-.05],[T1,0]]);
-      dz=kf(t,[[0,0],[.22,.05],[1.0+L,.05],[T1,0]]);
-      drx=kf(t,[[0,0],[.22,.38],[1.0+L,.38],[T1,0]]);
-      dry=kf(t,[[0,0],[.22,.20],[1.0+L,.20],[T1,0]]);
-      drz=kf(t,[[0,0],[.22,.62],[1.0+L,.62],[T1,0]]);
+      dx=kf(t,[[0,0],[.22,-.03],[1.0+L,-.03],[T1,0]]);
+      dy=kf(t,[[0,0],[.22,.02],[.52,-.02],[.84,-.02],[.90,-.005],[1.0,-.02],[1.0+L,-.02],[T1,0]]);
+      dz=kf(t,[[0,0],[.22,.03],[1.0+L,.03],[T1,0]]);
+      drx=kf(t,[[0,0],[.22,.30],[1.0+L,.30],[T1,0]]);
+      dry=kf(t,[[0,0],[.22,.14],[1.0+L,.14],[T1,0]]);
+      drz=kf(t,[[0,0],[.22,.40],[1.0+L,.40],[T1,0]]);
       if(t>=Weapon.stateDur){ Weapon.state='ready'; Weapon.stateT=0; setStatus(''); }
     }
     // ---- inspect ----
@@ -494,13 +527,43 @@
     moveBone(bn.magbtn,bn.magbtn&&bn.magbtn.side,magBtn*.0035);
     if(Weapon.mag){
       Weapon.mag.obj.visible=magVisible;
-      moveBone(Weapon.mag,Weapon.mag.down,magOff*MAG_DROP);
+      Weapon.mag.obj.position.copy(Weapon.mag.restP).add(Weapon.mag.seat).addScaledVector(Weapon.mag.down,magOff*MAG_DROP);
     }
 
     // ---- apply root pose ----
     const k=Weapon.kick;
     Weapon.root.position.set(x+dx, y+dy, z+dz+k.z*.9);
     Weapon.root.rotation.set(rx+drx+k.p*.9, ry+dry, rz+drz+k.r*.5, 'YXZ');
+    Weapon.keepInReach();
+  };
+
+  // The gun is glued to the character's hand, so it can never be further from the shoulder than the arm is long:
+  // if a pose asks for more, the whole gun is pulled back toward the shoulder instead of detaching from the hand.
+  const _g=new THREE.Vector3(), _sh=new THREE.Vector3(), _d=new THREE.Vector3();
+  Weapon.keepInReach=function(){
+    const P=window.Player;
+    if(!P||!P.ready||!P.bones.R_UpperArm||!Weapon.grip) return;
+    const cam=Weapon.camera;
+    cam.updateMatrixWorld(true); Weapon.root.updateMatrixWorld(true);
+    P.bones.R_UpperArm.getWorldPosition(_sh); cam.worldToLocal(_sh);       // shoulder, camera space
+    Weapon.grip.getWorldPosition(_g); cam.worldToLocal(_g);                // hand target, camera space
+    const reach=(P.armLength||.54)-Weapon.armPad;
+    _d.copy(_g).sub(_sh); const len=_d.length();
+    if(len>reach){ _d.multiplyScalar((reach-len)/len); Weapon.root.position.add(_d); }
+  };
+  const _hp=new THREE.Vector3(), _hq=new THREE.Quaternion(), _hs=new THREE.Vector3(), _pole=new THREE.Vector3();
+  // called every frame by game.js after Weapon.update: puts Bill's right hand on the grip
+  Weapon.holdHand=function(dt){
+    const P=window.Player;
+    if(!P||!P.ready||!Weapon.grip) return;
+    const want=(Weapon.ready&&Weapon.root.visible)?1:0;
+    Weapon.holdW+= (want-Weapon.holdW)*(1-Math.exp(-12*dt));
+    if(Weapon.holdW<.002&&!want){ Weapon.holdW=0; P.holdGun(_hp,_hq,_pole,0,0); return; }
+    Weapon.camera.updateMatrixWorld(true); Weapon.root.updateMatrixWorld(true);
+    Weapon.grip.matrixWorld.decompose(_hp,_hq,_hs);
+    // elbow bends down and a little outward (camera space), converted to world
+    _pole.set(.45,-1,.25).transformDirection(Weapon.camera.matrixWorld);
+    P.holdGun(_hp,_hq,_pole,Weapon.holdW,1);
   };
 
   // ======================= controls =======================

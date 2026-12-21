@@ -41,3 +41,33 @@ NOT TESTED
 LICENSE NOTE
 - The GLB's own metadata says: "Colt M1911 A1 - GAME READY & RIGGED" by Peanut_Butcher, CC-BY-4.0.
   play.html credits "lokeig, CC BY-NC 4.0". Please check which one is correct for the file you downloaded and fix the credit line.
+
+
+==================== PATCH v3 (2026-12-21) — hand + magazine fix ====================
+FILES: weapon.js, game.js, player.js, play.html (version strings), README-M1911-PATCH.txt
+
+1) FLOATING MAGAZINE — FIXED
+   The node "Magazine_LOW_0" inside colt_m1911_a1.glb is a SPARE magazine that the model author placed 17.7 cm to the side of
+   the gun. It was being drawn there. It is now seated in the grip (position measured from the model, not guessed) and is the
+   magazine used by the reload animation.
+
+2) CHARACTER'S RIGHT HAND NOW HOLDS THE GUN
+   - player.js: new Player.holdGun() = two-bone IK for Bill's right arm (upper arm + forearm) so the hand follows a target,
+     plus Player.curlFingers() that closes the four fingers around the grip. Right-finger bones are collected on load.
+   - weapon.js: a "grip" frame (Weapon.grip) is attached to the gun; Weapon.holdHand() feeds it to the IK every frame.
+     Weapon.keepInReach() pulls the gun back toward the shoulder when a pose would be further than the arm can reach, so the
+     gun can never separate from the hand. The gun base pose is closer to the body for the same reason.
+   - game.js: calls Weapon.holdHand(dt) right after Weapon.update(dt).
+   - The left arm keeps its normal walking swing. Walking no longer swings the right arm (it holds the gun).
+   Tunables if you want to adjust the grip: Weapon.gripPos, Weapon.gripTiltDeg, Weapon.gripYawDeg (weapon.js top),
+   Player.gripCurl (player.js).
+
+3) player.js — IMPORTANT CORRECTION to the "Correct player anchor bounds" edit
+   That edit replaced the head bounding boxes with Box3.setFromObject(), which adds the mesh node's transform. Result: in HELMET
+   and EYES views the camera ended up more than 1 metre away from the body (chest view was fine). The bounds are computed from
+   the geometry again, exactly as before; all the new safety checks / error handling from that edit are kept.
+
+TESTED (headless Chromium, software WebGL): hand and arm in chest / helmet / eyes views, ready / aim / sprint / reload / inspect poses,
+fire, empty, dry fire, reload from locked slide, touch buttons, keyboard, no console errors.
+NOT TESTED: a real phone, real GPU speed, real audio output, real pointer lock.
+Known: in the CHEST view the camera is in front of the shoulder, so while aiming the arm is seen crossing the lower-right of the screen.

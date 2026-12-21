@@ -6,7 +6,7 @@ const IN = 0.0254;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-const Player = { ready:false, group:null, bones:{}, headMeshes:[], anchors:{}, onReady:null };
+const Player = { ready:false, group:null, bones:{}, headMeshes:[], fingers:[], anchors:{}, onReady:null, gripCurl:1.25, gripAxis:'z' };
 window.Player = Player;
 
 const BONE_RE = /Bip01_(Pelvis|Spine|Spine1|Spine2|Spine4|Neck1|Head1|L_Clavicle|R_Clavicle|L_Thigh|L_Calf|L_Foot|R_Thigh|R_Calf|R_Foot|L_UpperArm|L_Forearm|L_Hand|R_UpperArm|R_Forearm|R_Hand)_\d+$/;
@@ -24,6 +24,7 @@ Player.load = function(scene, url, done){
   Player.model = null;
   Player.bones = {};
   Player.headMeshes = [];
+  Player.fingers = [];
   Player.anchors = {};
   skelRoot = null;
   for(const k in D) delete D[k];
@@ -47,6 +48,9 @@ Player.load = function(scene, url, done){
           Player.bones[m[1]] = o;
           D[m[1]] = [0,0,0];
         }
+        // right-hand finger bones (Finger0 = thumb ... Finger4 = pinky; the 2nd digit is the joint index 0/1/2)
+        const fm = o.name.match(/Bip01_R_Finger(\d)(\d?)_\d+$/);
+        if(fm) Player.fingers.push({ bone:o, finger:+fm[1], joint: fm[2]===''?0:+fm[2], restQ:o.quaternion.clone() });
       }
       if(o.isMesh || o.isSkinnedMesh){
         o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false;
@@ -83,15 +87,18 @@ Player.load = function(scene, url, done){
     // أماكن الكاميرا: نحسبها من الموديل نفسه (إزاحة بالإنش عن العظمة في وضع الراحة)
     const box = o=>{
       if(!o || !o.geometry) return null;
-      // Use world/model-space bounds so mesh transforms are included.
-      return new THREE.Box3().setFromObject(o);
+      // Geometry-space bounds (same space as the bone rest positions). Do NOT use Box3.setFromObject here:
+      // it adds the mesh node's world transform and moves the helmet/eyes anchors far away from the head.
+      o.geometry.computeBoundingBox();
+      return o.geometry.boundingBox.clone();
     };
     const find = re => meshes.find(m=>{
       const mats = (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
       return mats.some(mt=>re.test(mt.name || ''));
     });
     const eL = box(find(/Eyeball_L/i)), eR = box(find(/Eyeball_R/i));
-    const headBox = new THREE.Box3().setFromObject(model);
+    const headBox = new THREE.Box3();
+    meshes.forEach(m=>{ if(m.geometry){ m.geometry.computeBoundingBox(); headBox.union(m.geometry.boundingBox); } });
     if(headBox.isEmpty()) throw new Error('نموذج الشخصية فارغ أو لا يحتوي على هندسة مرئية');
     const fallbackEye = headBox.getCenter(new THREE.Vector3());
     const eyeC = eL && eR
@@ -105,6 +112,7 @@ Player.load = function(scene, url, done){
       chest:  { bone:'Spine4', off: new THREE.Vector3(0, spineP.y - 1.2, 7.6).sub(spineP) }
     };
     Player.eyeRest = eyeC.clone();
+    { const a=Player.bones.R_UpperArm.userData.restWP, b=Player.bones.R_Forearm.userData.restWP, c=Player.bones.R_Hand.userData.restWP; Player.armLength = (a.distanceTo(b)+b.distanceTo(c))*IN; }
     pelvisOff.set(0,0,0);
 
     sg.scale.setScalar(IN);
@@ -123,6 +131,63 @@ Player.load = function(scene, url, done){
     if(window.S) S('تعذر تحميل الشخصية: '+(err&&err.message||err), true);
     console.error('Player GLTF load failed:', err);
   });
+};
+
+
+// ---- ذراع يمنى تمسك السلاح: IK بسيط لعظمتين (الذراع العلوي + الساعد) واليد تتبع قبضة المسدس ----
+const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _Wr = new THREE.Vector3(), _T = new THREE.Vector3();
+const _u = new THREE.Vector3(), _pv = new THREE.Vector3(), _ax = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qd = new THREE.Quaternion();
+const _AX = {x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1)};
+function setBoneWorldQ(b, worldQ, w){
+  b.parent.updateWorldMatrix(true,false);
+  b.parent.getWorldQuaternion(_qc).invert();
+  _qd.copy(_qc).multiply(worldQ);                // local = inverse(parentWorld) * world
+  if(w < 1) b.quaternion.slerp(_qd, w); else b.quaternion.copy(_qd);
+  b.updateMatrixWorld(true);
+}
+function aimBoneAlong(b, dir, w){                 // +X of the bone points to the child bone
+  b.updateWorldMatrix(true,false);
+  b.getWorldQuaternion(_qa);
+  _ax.copy(_AX.x).applyQuaternion(_qa);
+  _qb.setFromUnitVectors(_ax, dir).multiply(_qa);
+  setBoneWorldQ(b, _qb, w);
+}
+// pos/quat: world transform wanted for the HAND bone. pole: world direction the elbow should bend toward.
+// w: 0..1 blend with the normal arm swing. curl: 0..1 finger closing.
+Player.holdGun = function(pos, quat, pole, w, curl){
+  if(!Player.ready || !Player.bones.R_UpperArm) return;
+  const U = Player.bones.R_UpperArm, F = Player.bones.R_Forearm, H = Player.bones.R_Hand;
+  if(!(w > 0.001)){ Player.curlFingers(0); return; }
+  Player.group.updateMatrixWorld(true);
+  U.getWorldPosition(_S); F.getWorldPosition(_E); H.getWorldPosition(_Wr);
+  const L1 = _S.distanceTo(_E), L2 = _E.distanceTo(_Wr);
+  _T.copy(pos).sub(_S);
+  let d = _T.length(); _u.copy(_T).divideScalar(d || 1);
+  d = Math.max(Math.abs(L1-L2)+0.02, Math.min(d, (L1+L2)*0.995));
+  const a = Math.acos(clamp((L1*L1 + d*d - L2*L2)/(2*L1*d), -1, 1));
+  _pv.copy(pole).addScaledVector(_u, -pole.dot(_u));
+  if(_pv.lengthSq() < 1e-6) _pv.set(0,-1,0).addScaledVector(_u, _u.y);
+  _pv.normalize();
+  _E.copy(_S).addScaledVector(_u, Math.cos(a)*L1).addScaledVector(_pv, Math.sin(a)*L1);
+  _Wr.copy(_S).addScaledVector(_u, d);
+  _T.copy(_E).sub(_S).normalize();  aimBoneAlong(U, _T, w);
+  _T.copy(_Wr).sub(_E).normalize(); aimBoneAlong(F, _T, w);
+  setBoneWorldQ(H, quat, w);
+  Player.curlFingers(curl*w);
+};
+// bend the fingers around the grip (curl 0 = rest pose)
+Player.curlFingers = function(c){
+  const ax = _AX[Player.gripAxis] || _AX.z;
+  for(let i=0;i<Player.fingers.length;i++){
+    const f = Player.fingers[i];
+    let a = 0;
+    if(f.finger === 0) a = [0.25, 0.35, 0.35][f.joint]*c*(Player.thumbSign||1);       // thumb stays mostly straight, along the slide
+    else a = -[1.1, 1.4, 0.9][f.joint]*c*Player.gripCurl/1.25;                         // four fingers close toward the palm (-Z rotation)
+    if(f.finger === 0){ _qa.setFromAxisAngle(_AX[Player.thumbAxis||'y'], a); }
+    else _qa.setFromAxisAngle(ax, a);
+    f.bone.quaternion.copy(f.restQ).multiply(_qa);
+  }
 };
 
 Player.setHeadHidden = function(hide){
