@@ -48,22 +48,16 @@ function gridTexture(){
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60,60);
   return t;
 }
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(240,240), new THREE.MeshStandardMaterial({map:gridTexture(), roughness:.95}));
-floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
-
-// بضعة مكعبات للمرجعية حتى تشعر بالحركة
-const boxMat = new THREE.MeshStandardMaterial({color:0x4a4f57, roughness:.9});
-[[6,0,-8,2,3,2],[-7,0,-12,3,1.2,3],[10,0,-18,1.5,4,1.5],[-12,0,-4,2,2,6],[0,0,-25,8,2,1],[15,0,5,2,1,2],[-4,0,10,1,2.5,1]].forEach(([x,y,z,w,h,d])=>{
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), boxMat);
-  m.position.set(x,h/2,z); m.castShadow = m.receiveShadow = true; scene.add(m);
-});
+World.build(scene, gridTexture());
 
 // إضاءة خافتة + كشاف على الكاميرا
 scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.35));
 const flash = new THREE.SpotLight(0xfff2dd, 2.2, 40, 0.5, 0.45, 1.2);
 flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 0.02; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
-camera.add(flash); flash.position.set(0.15,-0.1,0);
-flash.target.position.set(0,0,-5); camera.add(flash.target);
+flash.shadow.camera.near = 0.3;
+scene.add(flash, flash.target);   // الكشاف على الخوذة، يتحرك في loop
+const lamp = {pos:new THREE.Vector3(), dir:new THREE.Vector3(0,0,-1), want:new THREE.Vector3()};
+const sway = {x:0, y:0, yaw:0, pitch:0};
 
 // الكبسولة (غير مرئية لكن ظلها يظهر على الأرض)
 const body = new THREE.Group();
@@ -114,7 +108,7 @@ if(window.Player && THREE.GLTFLoader){
 
 
 // ============ حالة اللاعب ============
-const P = {x:0,z:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
+const P = {x:0,z:0,vx:0,vz:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
 const keys = {}; let moveVec = {x:0,y:0}; let running = false; let active = false;
 
 // ============ التحكم ============
@@ -202,15 +196,17 @@ function loop(){
     const mag = Math.min(1, Math.hypot(ix,iy));
     running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9) || (window.Weapon && Weapon.sprintHeld);
     if(window.Weapon) Weapon.setSprinting(running);
-    const target = mag * (running ? CFG.runSpeed : CFG.walkSpeed);
-    P.speedNow += (target - P.speedNow) * (1 - Math.exp(-3.6*dt));
-    if(mag>0.01){
-      const nx = ix/Math.hypot(ix,iy), ny = iy/Math.hypot(ix,iy); P.dirX = nx; P.dirY = ny;
-      const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
-      P.x += (nx*cos + ny*sin) * P.speedNow * dt;
-      P.z += (-nx*sin + ny*cos) * P.speedNow * dt;
-    }
-    P.x = Math.max(-115,Math.min(115,P.x)); P.z = Math.max(-115,Math.min(115,P.z));
+    // تسارع وتباطؤ ناعمان على متجه السرعة نفسه
+    const speed = mag * (running ? CFG.runSpeed : CFG.walkSpeed), len = Math.hypot(ix,iy) || 1;
+    const nx = ix/len, ny = iy/len; if(mag>0.01){ P.dirX = nx; P.dirY = ny; }
+    const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
+    const k = 1 - Math.exp(-(mag>0.01 ? 7 : 10)*dt);
+    P.vx += ((nx*cos + ny*sin)*speed - P.vx)*k;
+    P.vz += ((-nx*sin + ny*cos)*speed - P.vz)*k;
+    const ox = P.x, oz = P.z;
+    World.move(P, P.vx*dt, P.vz*dt);
+    if(dt>0){ P.vx = (P.x-ox)/dt; P.vz = (P.z-oz)/dt; }   // عند الحائط تتوقف حركة المشي
+    P.speedNow = Math.hypot(P.vx,P.vz);
   }
   // الكبسولة
   body.position.x = P.x; body.position.z = P.z; body.rotation.y = P.yaw;
@@ -259,7 +255,28 @@ function loop(){
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
-  if(window.Weapon){ Weapon.update(dt); Weapon.holdHand(dt); }
+  if(window.Weapon){
+    Weapon.update(dt);
+    // تأخر سلس للسلاح خلف حركة النظر (أخف أثناء التصويب)
+    if(Weapon.ready && Weapon.root && dt>0){
+      const k = 1 - Math.exp(-9*dt), a = 1 - 0.75*Weapon.aimBlend;
+      const vy = Math.max(-4,Math.min(4,(P.camYaw - sway.yaw)/dt)), vp = Math.max(-4,Math.min(4,(P.camPitch - sway.pitch)/dt));
+      sway.x += (vy - sway.x)*k; sway.y += (vp - sway.y)*k;
+      Weapon.root.position.x += sway.x*0.012*a; Weapon.root.position.y -= sway.y*0.010*a;
+      Weapon.root.rotation.y -= sway.x*0.035*a; Weapon.root.rotation.x -= sway.y*0.030*a;
+      Weapon.keepInReach();
+    }
+    Weapon.holdHand(dt);
+  }
+  sway.yaw = P.camYaw; sway.pitch = P.camPitch;
+
+  // الكشاف: يخرج من الخوذة ويلحق اتجاه النظر بنعومة
+  if(!(window.Player && Player.ready && Player.anchorWorld('helmet', lamp.pos))) lamp.pos.set(P.x, 1.75, P.z);
+  camera.getWorldDirection(lamp.want);
+  lamp.dir.lerp(lamp.want, 1 - Math.exp(-8*dt)).normalize();
+  flash.position.copy(lamp.pos);
+  flash.target.position.copy(lamp.pos).addScaledVector(lamp.dir, 5);
+  if(window.Sounds && active) Sounds.update(P.bob, P.speedNow, dt);
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة
