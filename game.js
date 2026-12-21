@@ -111,6 +111,7 @@ if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindCo
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
     scene.remove(body);
+    if(window.World&&World.bounds) Player.group.position.y=World.bounds.min.y;
     if(window.S) S('الشخصية ✓');
   });
 } else if(window.S) S('GLTFLoader/Player غير محمّل', true);
@@ -264,13 +265,6 @@ function loop(){
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
-  handLampBlend+=(handLampTarget-handLampBlend)*(1-Math.exp(-9*dt));
-  if(window.Player&&Player.ready&&handLampBlend>.001){
-    camera.updateMatrixWorld(true);
-    const handPos=camera.localToWorld(new THREE.Vector3(-.24,.08,-.30));
-    const handQ=camera.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.9,.15,-.55,'YXZ')));
-    Player.holdGun(handPos,handQ,new THREE.Vector3(-.7,-.5,.2).applyQuaternion(handQ),handLampBlend,.12,'L');
-  }
   if(window.Weapon){
     Weapon.update(dt);
     // تأخر سلس للسلاح خلف حركة النظر (أخف أثناء التصويب)
@@ -284,6 +278,13 @@ function loop(){
     }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
     else Weapon.holdHand(dt);
+  }
+  handLampBlend+=(handLampTarget-handLampBlend)*(1-Math.exp(-9*dt));
+  if(window.Player&&Player.ready&&handLampBlend>.001){
+    camera.updateMatrixWorld(true);
+    const handPos=camera.localToWorld(new THREE.Vector3(-.24,.08,-.30));
+    const handQ=camera.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.9,.15,-.55,'YXZ')));
+    Player.holdGun(handPos,handQ,new THREE.Vector3(-.7,-.5,.2).applyQuaternion(handQ),handLampBlend,.12,'L');
   }
   sway.yaw = P.camYaw; sway.pitch = P.camPitch;
 
@@ -306,7 +307,7 @@ function loop(){
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
-World.onReady=(spawn)=>{P.x=spawn.x;P.z=spawn.z;};
+World.onReady=(spawn,bounds)=>{P.x=spawn.x;P.z=spawn.z;if(Player.ready&&Player.group)Player.group.position.y=bounds.min.y;};
 loop();
 
 function startGame(){
