@@ -97,7 +97,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return;
   else if(e.code==='Digit1') setMode('chest'); else if(e.code==='Digit2') setMode('helmet'); else if(e.code==='Digit3') setMode('eyes'); });
 
 // ============ تحميل الشخصية ============
-if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); }
+if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); }
 
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
@@ -258,7 +258,7 @@ function loop(){
   if(window.Weapon){
     Weapon.update(dt);
     // تأخر سلس للسلاح خلف حركة النظر (أخف أثناء التصويب)
-    if(Weapon.ready && Weapon.root && dt>0){
+    if(!(window.Melee && Melee.active) && Weapon.ready && Weapon.root && dt>0){
       const k = 1 - Math.exp(-9*dt), a = 1 - 0.75*Weapon.aimBlend;
       const vy = Math.max(-4,Math.min(4,(P.camYaw - sway.yaw)/dt)), vp = Math.max(-4,Math.min(4,(P.camPitch - sway.pitch)/dt));
       sway.x += (vy - sway.x)*k; sway.y += (vp - sway.y)*k;
@@ -266,7 +266,8 @@ function loop(){
       Weapon.root.rotation.y -= sway.x*0.035*a; Weapon.root.rotation.x -= sway.y*0.030*a;
       Weapon.keepInReach();
     }
-    Weapon.holdHand(dt);
+    if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
+    else Weapon.holdHand(dt);
   }
   sway.yaw = P.camYaw; sway.pitch = P.camPitch;
 

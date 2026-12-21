@@ -424,7 +424,6 @@
     Weapon.flashLight.intensity=Weapon.flashTime>0?3.4*(Weapon.flashTime/.055):0;
 
     // held fire = repeated shots, still respecting the cooldown
-    if(Weapon.fireHeld&&Weapon.shotCooldown<=0&&Weapon.state!=='reload') Weapon.fire();
 
     // ---- mode blends (aim / sprint never fight each other or reload) ----
     const busy=Weapon.state!=='ready';
@@ -588,7 +587,7 @@
       el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();Snd.init();Snd.resume();fn();},{passive:false});
       el.addEventListener('contextmenu',e=>e.preventDefault());
     };
-    hold('fireBtn',()=>{Weapon.fireHeld=true;Weapon.fire();},()=>{Weapon.fireHeld=false;});
+    ['fireBtn','fireBtnL'].forEach(id=>hold(id,()=>Weapon.fire(),()=>{}));  // طلقة واحدة لكل ضغطة
     hold('aimBtn',()=>Weapon.setAiming(true),()=>Weapon.setAiming(false));
     hold('sprintBtn',()=>{Weapon.sprintHeld=true;Weapon.setSprinting(true);},()=>{Weapon.sprintHeld=false;Weapon.setSprinting(false);});
     tap('reloadBtn',()=>Weapon.reload());

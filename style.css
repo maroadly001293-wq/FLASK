@@ -79,3 +79,10 @@ body.mode-eyes #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0
   #lookHint{right:16px;top:46px;bottom:auto}
 }
 @media (pointer:fine) and (min-width:701px){#weaponControls{display:none}}
+
+/* زر إطلاق أيسر + السكين + تبديل السلاح */
+#fireBtnL{left:22px;bottom:272px;width:72px!important;height:72px!important;border-color:rgba(220,45,45,.6)!important;background:rgba(60,8,8,.55)!important}
+#meleeBtn{right:22px;bottom:248px;width:60px!important;height:60px!important;font-size:24px!important}
+#swapBtn{right:94px;bottom:248px;width:60px!important;height:60px!important}
+#swapBtn:disabled{opacity:.35}
+body.melee #weaponHud,body.melee #aimBtn,body.melee #reloadBtn,body.melee #inspectBtn{display:none!important}

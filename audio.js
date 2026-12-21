@@ -33,7 +33,7 @@ window.Sounds={
     // التنفس يعلو تدريجياً مع الركض ويهدأ ببطء
     const want=speed>3?1:0;
     effort+=(want-effort)*(1-Math.exp(-(want?.45:.2)*dt));
-    if(breathGain){ breathGain.gain.value=.07+.5*effort; breathSrc.playbackRate.value=.92+.2*effort; }
+    if(breathGain){ breathGain.gain.value=.018+.5*effort; breathSrc.playbackRate.value=.92+.2*effort; }
   }
 };
 })();

@@ -49,8 +49,8 @@ Player.load = function(scene, url, done){
           D[m[1]] = [0,0,0];
         }
         // right-hand finger bones (Finger0 = thumb ... Finger4 = pinky; the 2nd digit is the joint index 0/1/2)
-        const fm = o.name.match(/Bip01_R_Finger(\d)(\d?)_\d+$/);
-        if(fm) Player.fingers.push({ bone:o, finger:+fm[1], joint: fm[2]===''?0:+fm[2], restQ:o.quaternion.clone() });
+        const fm = o.name.match(/Bip01_([LR])_Finger(\d)(\d?)_\d+$/);
+        if(fm) Player.fingers.push({ bone:o, side:fm[1], finger:+fm[2], joint: fm[3]===''?0:+fm[3], restQ:o.quaternion.clone() });
       }
       if(o.isMesh || o.isSkinnedMesh){
         o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false;
@@ -155,10 +155,11 @@ function aimBoneAlong(b, dir, w){                 // +X of the bone points to th
 }
 // pos/quat: world transform wanted for the HAND bone. pole: world direction the elbow should bend toward.
 // w: 0..1 blend with the normal arm swing. curl: 0..1 finger closing.
-Player.holdGun = function(pos, quat, pole, w, curl){
+Player.holdGun = function(pos, quat, pole, w, curl, side){
+  side = side || 'R';
   if(!Player.ready || !Player.bones.R_UpperArm) return;
-  const U = Player.bones.R_UpperArm, F = Player.bones.R_Forearm, H = Player.bones.R_Hand;
-  if(!(w > 0.001)){ Player.curlFingers(0); return; }
+  const U = Player.bones[side+'_UpperArm'], F = Player.bones[side+'_Forearm'], H = Player.bones[side+'_Hand'];
+  if(!(w > 0.001)){ Player.curlFingers(0, side); return; }
   Player.group.updateMatrixWorld(true);
   U.getWorldPosition(_S); F.getWorldPosition(_E); H.getWorldPosition(_Wr);
   const L1 = _S.distanceTo(_E), L2 = _E.distanceTo(_Wr);
@@ -174,18 +175,20 @@ Player.holdGun = function(pos, quat, pole, w, curl){
   _T.copy(_E).sub(_S).normalize();  aimBoneAlong(U, _T, w);
   _T.copy(_Wr).sub(_E).normalize(); aimBoneAlong(F, _T, w);
   setBoneWorldQ(H, quat, w);
-  Player.curlFingers(curl*w);
+  Player.curlFingers(curl*w, side);
 };
 // bend the fingers around the grip (curl 0 = rest pose)
-Player.curlFingers = function(c){
+Player.curlFingers = function(c, side){
+  side = side || 'R'; const m = side === 'R' ? 1 : (Player.leftCurlSign || 1);
   const ax = _AX[Player.gripAxis] || _AX.z;
   for(let i=0;i<Player.fingers.length;i++){
     const f = Player.fingers[i];
+    if(f.side !== side) continue;
     let a = 0;
     if(f.finger === 0) a = [0.25, 0.35, 0.35][f.joint]*c*(Player.thumbSign||1);       // thumb stays mostly straight, along the slide
     else a = -[1.1, 1.4, 0.9][f.joint]*c*Player.gripCurl/1.25;                         // four fingers close toward the palm (-Z rotation)
-    if(f.finger === 0){ _qa.setFromAxisAngle(_AX[Player.thumbAxis||'y'], a); }
-    else _qa.setFromAxisAngle(ax, a);
+    if(f.finger === 0){ _qa.setFromAxisAngle(_AX[Player.thumbAxis||'y'], a*(side==='R'?1:-m)); }
+    else _qa.setFromAxisAngle(ax, a*m);
     f.bone.quaternion.copy(f.restQ).multiply(_qa);
   }
 };
