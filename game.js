@@ -48,7 +48,7 @@ function gridTexture(){
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60,60);
   return t;
 }
-World.build(scene, gridTexture());
+World.build(scene);
 
 // إضاءة خافتة + كشاف على الكاميرا
 scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.35));
@@ -57,6 +57,15 @@ flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 
 flash.shadow.camera.near = 0.3;
 scene.add(flash, flash.target);   // الكشاف على الخوذة، يتحرك في loop
 const lamp = {pos:new THREE.Vector3(), dir:new THREE.Vector3(0,0,-1), want:new THREE.Vector3()};
+let flashlightOn=true, handLampBlend=0, handLampTarget=0;
+function toggleFlashlight(){
+  flashlightOn=!flashlightOn; handLampTarget=flashlightOn?0:1;
+  const b=document.getElementById('lightBtn'); if(b) b.textContent=flashlightOn?'LIGHT ON':'LIGHT OFF';
+  if(window.Weapon&&Weapon.sound){Weapon.sound.init();Weapon.sound.resume();Weapon.sound.tick();}
+}
+const lightBtn=document.getElementById('lightBtn');
+if(lightBtn){ lightBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();toggleFlashlight();}); }
+addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyF'&&active){e.preventDefault();toggleFlashlight();}});
 const sway = {x:0, y:0, yaw:0, pitch:0};
 
 // الكبسولة (غير مرئية لكن ظلها يظهر على الأرض)
@@ -255,6 +264,13 @@ function loop(){
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
+  handLampBlend+=(handLampTarget-handLampBlend)*(1-Math.exp(-9*dt));
+  if(window.Player&&Player.ready&&handLampBlend>.001){
+    camera.updateMatrixWorld(true);
+    const handPos=camera.localToWorld(new THREE.Vector3(-.24,.08,-.30));
+    const handQ=camera.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.9,.15,-.55,'YXZ')));
+    Player.holdGun(handPos,handQ,new THREE.Vector3(-.7,-.5,.2).applyQuaternion(handQ),handLampBlend,.12,'L');
+  }
   if(window.Weapon){
     Weapon.update(dt);
     // تأخر سلس للسلاح خلف حركة النظر (أخف أثناء التصويب)
@@ -277,6 +293,7 @@ function loop(){
   lamp.dir.lerp(lamp.want, 1 - Math.exp(-8*dt)).normalize();
   flash.position.copy(lamp.pos);
   flash.target.position.copy(lamp.pos).addScaledVector(lamp.dir, 5);
+  flash.visible=flashlightOn; flash.target.visible=flashlightOn;
   if(window.Sounds && active) Sounds.update(P.bob, P.speedNow, dt);
   renderer.render(scene, camera);
 
@@ -288,11 +305,13 @@ function loop(){
   }
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
-window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, dbg:null };
+window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
+World.onReady=(spawn)=>{P.x=spawn.x;P.z=spawn.z;};
 loop();
 
 function startGame(){
   if(active) return;
+  if(!World.ready){if(window.S) S('انتظر اكتمال تحميل الخريطة',true);return;}
   document.getElementById('start').style.display='none'; active = true;
   if(window.Weapon) Weapon.setVisible(true);
   if(touchDevice){
