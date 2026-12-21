@@ -34,7 +34,7 @@ Melee.init=function(camera,scene){
   press('meleeBtn',toggle); press('swapBtn',()=>Arsenal.swap());
   addEventListener('keydown',e=>{ if(e.repeat) return; if(e.code==='KeyQ') toggle(); else if(e.code==='KeyE') Arsenal.swap(); });
   const fire=Weapon.fire;                       // زر FIRE أثناء السكين = طعنة
-  Weapon.fire=function(){ if(!Melee.active) return fire(); if(Melee.stabT>.45) Melee.stabT=0; return false; };
+  Weapon.fire=function(){ if(!Melee.active) return fire(); if(Melee.stabT>.55){ Melee.stabT=0; Melee.struck=false; } return false; };
   refresh();
 };
 
@@ -66,13 +66,22 @@ Melee.update=function(P,CFG,dt){
   const r=Melee.run, walk=Math.min(1,P.speedNow/CFG.walkSpeed);
   const br=Math.sin(Melee.t*(1.6+2.4*r))*(.006+.008*r);              // التنفس
   const sx=Math.cos(P.bob)*(.008+.018*r)*walk, pump=Math.sin(P.bob)*(.012+.05*r)*walk;
-  const stab=Melee.stabT<.45?Math.sin(Math.PI*Melee.stabT/.45):0;
 
-  // اليمنى: مسكة معكوسة (النصل لأسفل من جهة الخنصر)
-  const R=handQuat('R',V(-.85,.1,-.5),V(0,.1,-1));
-  const rp=V(.16+sx-.1*stab, -.115+br+pump*.5+.05*stab, -.32-pump*.6-.2*stab);
+  // اليمنى: مسكة معكوسة، ثم طعنة على مراحل: رفع ← ضرب للأمام والأسفل ← رجوع
+  const hold={p:V(.16+sx,-.115+br+pump*.5,-.32-pump*.6), h:handQuat('R',V(-.9,.2,-.4),V(0,.1,-1))};
+  const up  ={p:V(.17,.01,-.29),  h:handQuat('R',V(-.6,.52,-.6),V(.45,-.39,-.79))};
+  const hit ={p:V(.05,-.09,-.52), h:handQuat('R',V(-1,0,.35),V(-.23,.81,-.65))};
+  const t=Melee.stabT, ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  let A=hold,B=hold,u=0;
+  if(t<.13){B=up;u=ease(t/.13);} else if(t<.22){A=up;B=hit;u=ease((t-.13)/.09);}
+  else if(t<.30){A=B=hit;} else if(t<.52){A=hit;u=ease((t-.30)/.22);}
+  const stab=t>.13&&t<.45?1:0;
+  const q=A.h.q.clone().slerp(B.h.q,u), ax=v=>v.applyQuaternion(q.clone().multiply(Melee.local.R.clone().invert()));
+  const R={q, f:ax(V(1,0,0)), b:ax(V(0,1,0)), a:ax(V(0,0,1))};
+  const rp=A.p.clone().lerp(B.p,u);
+  if(!Melee.struck && t>=.2 && t<.4){ Melee.struck=true; if(window.Ballistics) Ballistics.slash(); }
   // اليسرى: حرة ومفتوحة تتمايل مع الحركة
-  const L=handQuat('L',V(.3+.1*Math.sin(Melee.t*.9),.45,-.85),V(-.6,.7,.3));
+  const L=handQuat('L',V(.75+.05*Math.sin(Melee.t*.9),.15,-.65),V(-.1,1,.25));
   const lp=V(-.18+sx+.012*Math.sin(Melee.t*1.1), -.145+br*1.4-pump*.7, -.31+pump*.8+.05*stab);
 
   const put=(side,pos,h,curl)=>{

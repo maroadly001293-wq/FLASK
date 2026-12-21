@@ -348,6 +348,7 @@
     if(Weapon.ammo===0) Weapon.slideLocked=true;   // last round: slide locks back
     spawnCasing();
     Snd.shot();
+    if(window.Ballistics) Ballistics.shoot();
     updateHud();
     return true;
   };

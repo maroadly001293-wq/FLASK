@@ -65,7 +65,7 @@ function toggleFlashlight(){
 }
 const lightBtn=document.getElementById('lightBtn');
 if(lightBtn){ lightBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();toggleFlashlight();}); }
-addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyF'&&active){e.preventDefault();toggleFlashlight();}});
+addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyL'&&active){e.preventDefault();toggleFlashlight();}});
 const sway = {x:0, y:0, yaw:0, pitch:0};
 
 // الكبسولة (غير مرئية لكن ظلها يظهر على الأرض)
@@ -111,7 +111,6 @@ if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindCo
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
     scene.remove(body);
-    if(window.World&&World.bounds) Player.group.position.y=World.bounds.min.y;
     if(window.S) S('الشخصية ✓');
   });
 } else if(window.S) S('GLTFLoader/Player غير محمّل', true);
@@ -296,6 +295,7 @@ function loop(){
   flash.target.position.copy(lamp.pos).addScaledVector(lamp.dir, 5);
   flash.visible=flashlightOn; flash.target.visible=flashlightOn;
   if(window.Sounds && active) Sounds.update(P.bob, P.speedNow, dt);
+  if(window.Ballistics && dt>0) Ballistics.update(dt);
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة
@@ -307,13 +307,15 @@ function loop(){
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
-World.onReady=(spawn,bounds)=>{P.x=spawn.x;P.z=spawn.z;if(Player.ready&&Player.group)Player.group.position.y=bounds.min.y;};
+function place(s){ P.x=s.x; P.z=s.z; P.vx=P.vz=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
+World.onReady=place;
 loop();
 
 function startGame(){
   if(active) return;
   if(!World.ready){if(window.S) S('انتظر اكتمال تحميل الخريطة',true);return;}
   document.getElementById('start').style.display='none'; active = true;
+  place(World.spawn());
   if(window.Weapon) Weapon.setVisible(true);
   if(touchDevice){
     restStick();
