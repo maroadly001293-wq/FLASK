@@ -117,7 +117,7 @@ if(window.Player && THREE.GLTFLoader){
 
 
 // ============ حالة اللاعب ============
-const P = {x:0,z:0,vx:0,vz:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
+const P = {x:0,y:0,z:0,vx:0,vy:0,vz:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
 const keys = {}; let moveVec = {x:0,y:0}; let running = false; let active = false;
 
 // ============ التحكم ============
@@ -214,11 +214,12 @@ function loop(){
     P.vz += ((-nx*sin + ny*cos)*speed - P.vz)*k;
     const ox = P.x, oz = P.z;
     World.move(P, P.vx*dt, P.vz*dt);
+    World.updateVertical(P,dt);
     if(dt>0){ P.vx = (P.x-ox)/dt; P.vz = (P.z-oz)/dt; }   // عند الحائط تتوقف حركة المشي
     P.speedNow = Math.hypot(P.vx,P.vz);
   }
   // الكبسولة
-  body.position.x = P.x; body.position.z = P.z; body.rotation.y = P.yaw;
+  body.position.set(P.x, (P.y||0)+.85, P.z); body.rotation.y = P.yaw;
 
   // الجسم يلحق اتجاه اللاعب بتأخر خفيف ، والكاميرا لها تأخرها الخاص حسب المنظور
   P.bodyYaw += (P.yaw - P.bodyYaw) * (1 - Math.exp(-3.5*dt));
@@ -249,7 +250,7 @@ function loop(){
     Player.update(P, CFG, M, dt);
     haveAnchor = Player.anchorWorld(modeKey, anchor);
   }
-  if(!haveAnchor) anchor.set(P.x, CFG.camHeight, P.z);
+  if(!haveAnchor) anchor.set(P.x, (P.y||0)+CFG.camHeight, P.z);
 
   const pk = M.posK, rk = M.rotK;
   camera.position.set(
@@ -307,7 +308,7 @@ function loop(){
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
-function place(s){ P.x=s.x; P.z=s.z; P.vx=P.vz=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
+function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
 World.onReady=place;
 loop();
 
