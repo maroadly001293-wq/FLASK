@@ -236,15 +236,17 @@ Player.update = function(P, CFG, mode, dt){
   const kneeA = (0.55 + 0.9*runK) * walkK;
   const breathe = Math.sin(t*1.6) * (1-walkK*.6);
 
+  // انحناء + امتصاص الهبوط + وضع القفز
+  const c = Math.min(1, (P.crouchK||0) + (P.dip||0)), a = (P.airK||0)*(1-c);
   // ---- الحوض ----
   const pelYaw = -(0.07 + 0.08*runK) * sL * walkK * sgn;
   const legLen = 35;
   const drop = legLen*(1-Math.cos(aLeg)) * 0.8 * (1-0.6*runK) * (1-Math.cos(2*phi))/2;
-  pelvisOff.set(0.5*sL*walkK, -(drop + 1.6*runK*walkK + 0.25*(1-walkK)*(0.5+0.5*breathe)*0.2), 0);
+  pelvisOff.set(0.5*sL*walkK, -(drop + 1.6*runK*walkK + 0.25*(1-walkK)*(0.5+0.5*breathe)*0.2) - 16*c, 0);
   D.Pelvis = [ -0.02*walkK, pelYaw, 0.035*walkK*cL ];
 
   // ---- العمود الفقري ----
-  const lean = (0.03 + 0.17*runK)*walkK*sgn + (-P.camPitch*0.12);
+  const lean = (0.03 + 0.17*runK)*walkK*sgn + (-P.camPitch*0.12) + 0.34*c;
   const twist = -pelYaw * 1.15 / 3;
   D.Spine  = [ lean*.30, twist, 0 ];
   D.Spine1 = [ lean*.30 + 0.004*breathe, twist, 0 ];
@@ -263,6 +265,10 @@ Player.update = function(P, CFG, mode, dt){
   D.L_Thigh = [ -f1, 0, 0 ];  D.R_Thigh = [ -f2, 0, 0 ];
   D.L_Calf  = [  k1, 0, 0 ];  D.R_Calf  = [  k2, 0, 0 ];
   D.L_Foot  = [ (f1 - k1)*0.75, 0, 0 ]; D.R_Foot = [ (f2 - k2)*0.75, 0, 0 ];
+
+  D.L_Thigh[0] += -1.25*c - 0.75*a; D.R_Thigh[0] += -1.25*c - 0.35*a;
+  D.L_Calf[0]  +=  2.0*c + 1.2*a;   D.R_Calf[0]  +=  2.0*c + 0.8*a;
+  D.L_Foot[0]  += -0.75*c - 0.3*a;  D.R_Foot[0]  += -0.75*c - 0.3*a;
 
   // ---- الذراعان ----
   const e1 = 0.28 + (0.18 + 1.0*runK)*walkK, e2 = e1;

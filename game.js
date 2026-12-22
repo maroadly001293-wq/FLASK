@@ -117,8 +117,37 @@ if(window.Player && THREE.GLTFLoader){
 
 
 // ============ حالة اللاعب ============
-const P = {x:0,y:0,z:0,vx:0,vy:0,vz:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1};
+const P = {x:0,y:0,z:0,vx:0,vy:0,vz:0, yaw:0, pitch:0, camYaw:0, camPitch:0, bodyYaw:0, bob:0, speedNow:0, turnVel:0, t:0, dirX:0, dirY:-1, crouch:false, air:false, h:1.70, crouchK:0, airK:0, dip:0, land:0};
 const keys = {}; let moveVec = {x:0,y:0}; let running = false; let active = false;
+
+// ============ القفز والانحناء ============
+function jump(){
+  if(!active||P.air) return;
+  if(P.crouch){ toggleCrouch(); return; }
+  P.vy=4.1; P.air=true; P.dip=.18;
+}
+function toggleCrouch(){
+  if(!active||(P.crouch&&!World.canStand(P))) return;
+  P.crouch=!P.crouch; P.h=P.crouch?1.05:1.70;
+}
+for(const [id,fn] of [['jumpBtn',jump],['crouchBtn',toggleCrouch]]){
+  const b=document.getElementById(id); if(b) b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn();});
+}
+addEventListener('keydown',e=>{ if(e.repeat||!active) return; if(e.code==='Space'){e.preventDefault();jump();} else if(e.code==='KeyZ') toggleCrouch(); });
+
+// ============ التفاعل مع البيئة ============
+let gunWall=0, touchWall=0; const wallPos=new THREE.Vector3(), wallNormal=new THREE.Vector3();
+function senseWalls(dt){
+  const o=camera.position, f=camera.getWorldDirection(new THREE.Vector3());
+  const front=World.raycast(o,f,.85);
+  gunWall+=((front?1-front.distance/.85:0)-gunWall)*(1-Math.exp(-10*dt));
+  // جدار على اليسار: تمتد اليد اليسرى وتستند إليه
+  const d=new THREE.Vector3(-.8,0,-.6).applyAxisAngle(new THREE.Vector3(0,1,0),P.yaw).normalize();
+  const side=World.raycast(new THREE.Vector3(o.x,o.y-.2,o.z),d,.75);
+  const free=side&&Math.abs(side.normal.y)<.4&&!running&&!P.air&&flashlightOn&&!(window.Weapon&&Weapon.aimBlend>.1)&&!(window.Melee&&Melee.active);
+  if(free){ wallPos.copy(side.point).addScaledVector(side.normal,.05); wallNormal.copy(side.normal); }
+  touchWall+=((free?1:0)-touchWall)*(1-Math.exp(-6*dt));
+}
 
 // ============ التحكم ============
 addEventListener('keydown',e=>{ if(active && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)) e.preventDefault(); keys[e.code]=true; });
@@ -204,9 +233,10 @@ function loop(){
     if(keys.KeyA||keys.ArrowLeft) ix -= 1; if(keys.KeyD||keys.ArrowRight) ix += 1;
     const mag = Math.min(1, Math.hypot(ix,iy));
     running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9) || (window.Weapon && Weapon.sprintHeld);
+    if(P.crouch||mag<.01) running=false;
     if(window.Weapon) Weapon.setSprinting(running);
     // تسارع وتباطؤ ناعمان على متجه السرعة نفسه
-    const speed = mag * (running ? CFG.runSpeed : CFG.walkSpeed), len = Math.hypot(ix,iy) || 1;
+    const speed = mag * (P.crouch ? 1.2 : running ? CFG.runSpeed : CFG.walkSpeed), len = Math.hypot(ix,iy) || 1;
     const nx = ix/len, ny = iy/len; if(mag>0.01){ P.dirX = nx; P.dirY = ny; }
     const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
     const k = 1 - Math.exp(-(mag>0.01 ? 7 : 10)*dt);
@@ -216,6 +246,10 @@ function loop(){
     World.move(P, P.vx*dt, P.vz*dt);
     if(dt>0){ P.vx = (P.x-ox)/dt; P.vz = (P.z-oz)/dt; }   // عند الحائط تتوقف حركة المشي
     World.updateVertical(P,dt);
+    if(P.land){ P.dip=Math.min(.85,P.land/6.5); P.land=0; }
+    P.crouchK+=((P.crouch?1:0)-P.crouchK)*(1-Math.exp(-9*dt));
+    P.airK+=((P.air?1:0)-P.airK)*(1-Math.exp(-12*dt));
+    P.dip*=Math.exp(-6*dt);
     P.speedNow = Math.hypot(P.vx,P.vz);
   }
   // الكبسولة
@@ -231,7 +265,7 @@ function loop(){
   const moving = Math.min(1, P.speedNow / CFG.walkSpeed);
   const run = Math.max(0, Math.min(1, (P.speedNow - CFG.walkSpeed) / (CFG.runSpeed - CFG.walkSpeed)));
   const freq = CFG.stepFreqWalk + (CFG.stepFreqRun - CFG.stepFreqWalk)*run;
-  P.bob += dt * freq * (P.speedNow > 0.1 ? 1 : 0);
+  P.bob += dt * freq * (P.speedNow > 0.1 && !P.air ? 1 : 0);
   const amp = (CFG.bobWalk + (CFG.bobRun - CFG.bobWalk)*run) * Math.min(1, P.speedNow/1.0);
   const irregular = 1 + 0.32*Math.sin(P.t*1.25) + 0.20*Math.sin(P.t*2.4+1);
   const bobY = -Math.abs(Math.sin(P.bob)) * amp * irregular;
@@ -276,6 +310,10 @@ function loop(){
       Weapon.root.rotation.y -= sway.x*0.035*a; Weapon.root.rotation.x -= sway.y*0.030*a;
       Weapon.keepInReach();
     }
+    // قرب الجدار: يُسحب السلاح ويرتفع فوهته بدل أن يخترقه
+    if(!(window.Melee && Melee.active) && Weapon.ready && Weapon.root){
+      Weapon.root.position.z += .16*gunWall; Weapon.root.rotation.x += .7*gunWall;
+    }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
     else Weapon.holdHand(dt);
   }
@@ -285,6 +323,14 @@ function loop(){
     const handPos=camera.localToWorld(new THREE.Vector3(-.24,.08,-.30));
     const handQ=camera.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.9,.15,-.55,'YXZ')));
     Player.holdGun(handPos,handQ,new THREE.Vector3(-.7,-.5,.2).applyQuaternion(handQ),handLampBlend,.12,'L');
+  }
+  if(active){
+    senseWalls(dt);
+    if(window.Player&&Player.ready&&touchWall>.02&&handLampBlend<.01){
+      camera.updateMatrixWorld(true);
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.9,Math.atan2(wallNormal.x,wallNormal.z)+.15,-.55,'YXZ'));
+      Player.holdGun(wallPos,q,new THREE.Vector3(-.7,-.5,.2).applyQuaternion(camera.quaternion),touchWall,.08,'L');
+    }
   }
   sway.yaw = P.camYaw; sway.pitch = P.camPitch;
 
@@ -308,7 +354,7 @@ function loop(){
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
-function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
+function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.crouch=P.air=false; P.h=1.70; P.crouchK=P.airK=P.dip=P.land=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
 World.onReady=place;
 loop();
 

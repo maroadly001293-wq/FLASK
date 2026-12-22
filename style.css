@@ -94,3 +94,6 @@ body.melee #weaponHud,body.melee #aimBtn,body.melee #reloadBtn,body.melee #inspe
 
 #lightBtn{left:22px;bottom:112px;width:68px!important;height:52px!important;border-radius:14px!important;font-size:10px!important;letter-spacing:.5px!important}
 @media(max-height:420px){#lightBtn{bottom:100px;width:62px!important;height:46px!important}}
+
+#jumpBtn{right:22px;bottom:318px}
+#crouchBtn{right:94px;bottom:318px}

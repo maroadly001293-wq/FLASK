@@ -81,7 +81,7 @@ function walkable(i){
   return l<1e-12||Math.abs(ny)/l>=WALK_NY;
 }
 function push(p,r){
-  const feet=Number.isFinite(p.y)?p.y:0, low=feet+STEP_UP, high=feet+HEAD;
+  const feet=Number.isFinite(p.y)?p.y:0, low=feet+STEP_UP, high=feet+(p.h||HEAD);
   for(let pass=0;pass<4;pass++){
     let moved=false;
     const done=new Set();
@@ -164,12 +164,12 @@ window.World={
   move(p,dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.035)),sx=dx/n,sz=dz/n;
     for(let i=0;i<n;i++){
-      const ox=p.x,oz=p.z,oy=p.y||0, grounded=!(p.vy<-1);
+      const ox=p.x,oz=p.z,oy=p.y||0, grounded=!p.air&&!(p.vy<-1);
       p.x+=sx;p.z+=sz;push(p,R);
       if(grounded){
         const fy=floorAt(p.x,p.z,oy);
         if(fy!==null){
-          if(fy>oy+.001&&headroom(p.x,p.z,fy)<1.2&&headroom(ox,oz,oy)>=1.2){p.x=ox;p.z=oz;break;}
+          if(fy>oy+.001&&headroom(p.x,p.z,fy)<Math.min(1.2,(p.h||HEAD)-.1)&&headroom(ox,oz,oy)>=Math.min(1.2,(p.h||HEAD)-.1)){p.x=ox;p.z=oz;break;}
           p.y=fy;p.vy=0;
         }
       }
@@ -181,13 +181,20 @@ window.World={
     if(!Number.isFinite(p.vy)) p.vy=0;
     const prev=p.y;
     p.vy=Math.max(-MAX_FALL,p.vy-G*dt);p.y+=p.vy*dt;
+    if(p.vy<-1) p.air=true;
+    if(p.vy>0){   // صعود القفزة: الرأس يصطدم بالسقف
+      const h2=p.h||HEAD, up=raycast(new THREE.Vector3(p.x,prev+h2-.1,p.z),new THREE.Vector3(0,1,0),p.y-prev+.15);
+      if(up){p.y=prev;p.vy=0;}
+      return;
+    }
     // نفحص المسافة كلها من الموضع السابق حتى الجديد كي لا نخترق الأرض عند السقوط
     const o=new THREE.Vector3(p.x,prev+.12,p.z),h=raycast(o,new THREE.Vector3(0,-1,0),prev-p.y+.14);
-    if(h&&h.normal.y>=WALK_NY&&p.vy<=0){p.y=h.point.y;p.vy=0;}
+    if(h&&h.normal.y>=WALK_NY&&p.vy<=0){if(p.air)p.land=-p.vy;p.air=false;p.y=h.point.y;p.vy=0;}
     if(this.bounds&&p.y<this.bounds.min.y-4){
       const s=this.spawn();p.x=s.x;p.y=s.y;p.z=s.z;p.vx=p.vz=p.vy=0;
     }
   },
+  canStand(p){return headroom(p.x,p.z,p.y||0)>=HEAD;},
   build(scene){
     if(this._loading||this.ready)return;
     this._loading=true;if(window.S)S('تحميل الخريطة…');
