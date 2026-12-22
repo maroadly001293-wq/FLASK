@@ -106,7 +106,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return;
   else if(e.code==='Digit1') setMode('chest'); else if(e.code==='Digit2') setMode('helmet'); else if(e.code==='Digit3') setMode('eyes'); });
 
 // ============ تحميل الشخصية ============
-if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); }
+if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); if(window.VSS) VSS.init(camera, scene); }
 
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
@@ -144,7 +144,7 @@ function senseWalls(dt){
   // جدار على اليسار: تمتد اليد اليسرى وتستند إليه
   const d=new THREE.Vector3(-.8,0,-.6).applyAxisAngle(new THREE.Vector3(0,1,0),P.yaw).normalize();
   const side=World.raycast(new THREE.Vector3(o.x,o.y-.2,o.z),d,.75);
-  const free=side&&Math.abs(side.normal.y)<.4&&!running&&!P.air&&flashlightOn&&!(window.Weapon&&Weapon.aimBlend>.1)&&!(window.Melee&&Melee.active);
+  const free=side&&Math.abs(side.normal.y)<.4&&!running&&!P.air&&flashlightOn&&!(window.Weapon&&Weapon.aimBlend>.1)&&!(window.Melee&&Melee.active)&&!(window.VSS&&VSS.active);
   if(free){ wallPos.copy(side.point).addScaledVector(side.normal,.05); wallNormal.copy(side.normal); }
   touchWall+=((free?1:0)-touchWall)*(1-Math.exp(-6*dt));
 }
@@ -157,6 +157,7 @@ addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas){ look(e.movementX*CFG.mouseSens, e.movementY*CFG.mouseSens); }
 });
 function look(dx,dy){
+  if(window.VSS&&VSS.scoped){ dx*=.45; dy*=.45; }
   P.yaw -= dx; P.turnVel += -dx;
   P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - dy));
 }
@@ -236,7 +237,7 @@ function loop(){
     if(P.crouch||mag<.01) running=false;
     if(window.Weapon) Weapon.setSprinting(running);
     // تسارع وتباطؤ ناعمان على متجه السرعة نفسه
-    const speed = mag * (P.crouch ? 1.2 : running ? CFG.runSpeed : CFG.walkSpeed), len = Math.hypot(ix,iy) || 1;
+    const speed = mag * (P.crouch ? 1.2 : running ? CFG.runSpeed : CFG.walkSpeed) * (window.VSS&&VSS.active&&!Melee.active?VSS.speedK:1), len = Math.hypot(ix,iy) || 1;
     const nx = ix/len, ny = iy/len; if(mag>0.01){ P.dirX = nx; P.dirY = ny; }
     const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
     const k = 1 - Math.exp(-(mag>0.01 ? 7 : 10)*dt);
@@ -295,7 +296,7 @@ function loop(){
   camera.rotation.y = P.camYaw;
   camera.rotation.x = P.camPitch + (bobY*0.6 + breathY*2)*rk;
   camera.rotation.z = (bobRoll + turnRoll + swayR + yawLag*0.15)*rk;
-  const fovGoal = M.fov - (window.Weapon ? Weapon.aimBlend*7 : 0);
+  const fovGoal = window.VSS&&VSS.scoped ? VSS.fov(M.fov) : M.fov - (window.Weapon ? Weapon.aimBlend*7 : 0);
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
@@ -315,6 +316,7 @@ function loop(){
       Weapon.root.position.z += .16*gunWall; Weapon.root.rotation.x += .7*gunWall;
     }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
+    else if(window.VSS && VSS.active) VSS.update(P, CFG, dt, gunWall);
     else Weapon.holdHand(dt);
   }
   handLampBlend+=(handLampTarget-handLampBlend)*(1-Math.exp(-9*dt));

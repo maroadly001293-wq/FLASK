@@ -56,6 +56,7 @@ function handQuat(side,fingers,back){
   return {q:q.multiply(Melee.local[side]||handBasis(side)), f, b, a};
 }
 
+Melee.handQuat=handQuat;
 Melee.update=function(P,CFG,dt){
   if(!Melee.knife||!Player.ready) return;
   const cam=Melee.camera; cam.updateMatrixWorld(true);

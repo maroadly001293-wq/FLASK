@@ -97,3 +97,5 @@ body.melee #weaponHud,body.melee #aimBtn,body.melee #reloadBtn,body.melee #inspe
 
 #jumpBtn{right:22px;bottom:318px}
 #crouchBtn{right:94px;bottom:318px}
+
+body.scoped #crosshair{display:none}
