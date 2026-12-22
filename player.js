@@ -278,7 +278,7 @@ Player.update = function(P, CFG, mode, dt){
 
   // ---- موضع وتوجيه الشخصية في العالم ----
   const g = Player.group;
-  g.position.set(P.x, 0, P.z);
+  g.position.set(P.x, Number.isFinite(P.y) ? P.y : 0, P.z);
   g.rotation.y = P.bodyYaw + Math.PI;     // الموديل ينظر لـ +Z ونحن نريده يواجه اتجاه اللاعب
   g.updateMatrixWorld(true);
 
