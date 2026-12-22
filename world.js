@@ -121,6 +121,7 @@ function free(x,z,y){
 function findSpawns(box){
   const S=.40, down=new THREE.Vector3(0,-1,0), up=new THREE.Vector3(0,1,0), o=new THREE.Vector3(), all=[];
   for(const level of floorLevels){
+    if(level>.5) continue;   // ضمان: لا ظهور أبدًا أعلى من الطابق الرئيسي
     const pts=new Map();
     const nx=Math.ceil((box.max.x-box.min.x)/S), nz=Math.ceil((box.max.z-box.min.z)/S);
     for(let i=0;i<=nx;i++) for(let k=0;k<=nz;k++){
