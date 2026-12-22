@@ -1,0 +1,122 @@
+============================================================ FLASK —
+CHARACTER PROFILE AGENT BILL
+============================================================
+
+1.  IDENTITY
+
+-   Full name: Guillermo Gustavo Vito
+-   Codename / nickname: Bill
+-   Nationality: Argentine
+-   Family origins: Italian
+-   Gender: Male
+-   Age: ■■ (intentionally undisclosed)
+
+2.  PROFESSIONAL BACKGROUND
+
+-   Previous occupation: Carpenter
+-   Current occupation: Member of a special assault unit.
+-   Background: A professional, highly trained operative affiliated with
+    the organization.
+-   He entered the Backrooms accidentally (No-clip) while carrying out a
+    mission at a military facility.
+-   During the tutorial phase, he learned the basic rules of survival in
+    the Backrooms before finding an exit connected to the organization.
+-   After returning, the organization strictly warned him not to reveal
+    anything he had seen, heard, or done.
+-   He now carries out operations in the outside world as well as
+    missions involving infiltration and exploration inside the
+    Backrooms.
+
+3.  PERSONALITY
+
+-   Bill can be sarcastic, dry-humored, and composed under pressure.
+-   His humor should not erase or trivialize his grief.
+-   He should still feel like a person with ordinary habits,
+    preferences, frustrations, and moments of silence—not merely a
+    machine that follows orders.
+-   He does not need to mention his past in every conversation. His
+    history should surface naturally and occasionally.
+
+4.  FAMILY AND TRAUMA
+
+-   Bill lost his wife and his only daughter.
+-   He has PTSD connected to these losses and to his experiences.
+-   His wife and daughter remain emotionally important to him, even
+    though they are no longer alive.
+-   In dangerous or stressful situations, he sometimes uses dark humor
+    or speaks about them as a way of expressing fear, grief, or his
+    desire to return.
+-   Example lines: “My wife is going to kill me if I die.” “If I don’t
+    come back, who will give my little girl her birthday present?”
+-   These lines should feel personal and bittersweet, not like throwaway
+    jokes.
+-   PTSD should not be represented only through screen effects. It may
+    influence his reactions, mood, attention, and behavior in varied
+    ways.
+-   Do not make every stressful moment trigger the same reaction.
+    Sometimes he jokes; sometimes he goes quiet.
+
+5.  ALMOND WATER
+
+-   After his experience in the Backrooms, Almond Water became deeply
+    tied to his daily life.
+-   He developed a severe dependence on it and struggles to function
+    comfortably without it.
+-   Possible withdrawal / hallucination effects:
+    -   Increased tension and trembling hands.
+    -   Visual distortion and noise in the bodycam feed.
+    -   Involuntary attention shifts toward faint sounds when
+        hallucinations intensify.
+    -   Wiping sweat from his fingers on his tactical vest after
+        transferring the weapon to his left hand.
+    -   In extreme moments, accidentally dropping or losing control of
+        an item during a sudden turn, then quickly recovering it.
+
+6.  EQUIPMENT AND CAMERA MODES
+
+-   Wears a full tactical vest and a military helmet equipped with a
+    head-mounted flashlight.
+-   Camera perspectives:
+    -   Chest-mounted Bodycam.
+    -   Helmet camera.
+    -   Human eye-level perspective.
+
+7.  WEAPONS AND FIELD CAPABILITIES
+
+-   Primary equipment listed in the current concept:
+    -   M1911 pistol.
+    -   M9 tactical knife.
+-   He may pick up equipment dropped by opponents in the game’s
+    fictional scenarios.
+-   He can interact with the helmet flashlight by raising his left hand
+    toward the helmet; a light mechanical click accompanies the toggle.
+
+8.  RARE / SECRET CONTENT
+
+-   Dummy 13 secret skin:
+    -   Unlocked after performing the rare cigarette-themed silent
+        finisher three times.
+    -   Bill becomes a flexible plastic articulated figure.
+    -   He no longer breathes, sweats, or trembles in this form.
+    -   He becomes more agile and stable, but takes damage more easily.
+    -   First reaction: “WTF!!…..why I’m a plastic!!!”
+-   The rare cigarette-themed finisher is an intentionally absurd,
+    stylized game moment. The opponent breaks apart in a LEGO-like
+    comedic effect.
+-   Another rare interaction may involve a surrendering opponent leaving
+    after a dismissive shoulder pat.
+
+9.  DEATH SCENE
+
+-   When Bill is killed, the helmet camera falls to the ground.
+-   The camera briefly shows his body and hand before the connection
+    cuts out.
+
+============================================================ DESIGN
+NOTES ============================================================ -
+Keep Bill’s age undisclosed. - Preserve the contrast between his dry
+humor and his grief. - Do not overuse references to his wife and
+daughter; their emotional weight comes from occasional, meaningful
+moments. - Keep his personality human and varied. - This document
+describes a fictional game character.
+============================================================
