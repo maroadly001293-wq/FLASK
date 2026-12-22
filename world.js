@@ -1,16 +1,15 @@
-// FLASK — Backrooms world: floor at y=0, triangle collision, raycast, random spawn.
+// FLASK — multi-level Backrooms world, capsule collision and floor-following.
 (function(){
-const R=.30, STEP=.25, HEAD=1.7, C=1;
-let tris=null, grid=new Map(), stamp=null, rayId=0, spawns=[];
+const R=.30, STEP_UP=.30, HEAD=1.70, CELL=1;
+let tris=null, grid=new Map(), stamp=null, rayId=0, spawns=[], floorLevels=[];
 const key=(i,k)=>(i+2048)*4096+(k+2048);
-const cell=(x,z)=>grid.get(key(Math.floor(x/C),Math.floor(z/C)));
+const cell=(x,z)=>grid.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
 
-// يقرأ مثلثات الخريطة، يرفعها/ينزلها لتصبح الأرضية الرئيسية عند 0، ويفهرسها
 function index(map){
   map.updateMatrixWorld(true);
   const out=[], v=new THREE.Vector3();
   map.traverse(o=>{
-    if(!o.isMesh||!o.geometry) return;
+    if(!o.isMesh||!o.geometry||!o.geometry.attributes.position) return;
     const p=o.geometry.attributes.position, ix=o.geometry.index, n=ix?ix.count:p.count;
     for(let i=0;i<n;i++){ v.fromBufferAttribute(p,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld); out.push(v.x,v.y,v.z); }
   });
@@ -19,22 +18,25 @@ function index(map){
   for(let i=0;i<tris.length;i+=9){
     a.set(tris[i+3]-tris[i],tris[i+4]-tris[i+1],tris[i+5]-tris[i+2]);
     b.set(tris[i+6]-tris[i],tris[i+7]-tris[i+1],tris[i+8]-tris[i+2]);
-    a.cross(b); const l=a.length(); if(l<1e-9||Math.abs(a.y)/l<.95) continue;
+    a.cross(b); const l=a.length(); if(l<1e-9||Math.abs(a.y)/l<.97) continue;
     const h=Math.round(tris[i+1]*50)/50; hist.set(h,(hist.get(h)||0)+l/2);
   }
-  let floor=0,best=0; hist.forEach((area,h)=>{ if(area>best){best=area;floor=h;} });
-  map.position.y-=floor; map.updateMatrixWorld(true);
+  let base=0,best=0; hist.forEach((area,h)=>{ if(area>best){best=area;base=h;} });
+  map.position.y-=base; map.updateMatrixWorld(true);
+  for(let i=1;i<tris.length;i+=3) tris[i]-=base;
+  const maxArea=Math.max(1,best);
+  floorLevels=[...hist.entries()].filter(([h,area])=>area>=maxArea*.018).map(([h])=>+(h-base).toFixed(2));
+  if(!floorLevels.some(h=>Math.abs(h)<.06)) floorLevels.push(0);
+  floorLevels=[...new Set(floorLevels)].sort((a,b)=>a-b);
+
   grid=new Map();
   for(let i=0,t=0;i<tris.length;i+=9,t++){
-    tris[i+1]-=floor; tris[i+4]-=floor; tris[i+7]-=floor;
-    const x0=Math.floor(Math.min(tris[i],tris[i+3],tris[i+6])/C), x1=Math.floor(Math.max(tris[i],tris[i+3],tris[i+6])/C);
-    const z0=Math.floor(Math.min(tris[i+2],tris[i+5],tris[i+8])/C), z1=Math.floor(Math.max(tris[i+2],tris[i+5],tris[i+8])/C);
+    const x0=Math.floor(Math.min(tris[i],tris[i+3],tris[i+6])/CELL), x1=Math.floor(Math.max(tris[i],tris[i+3],tris[i+6])/CELL);
+    const z0=Math.floor(Math.min(tris[i+2],tris[i+5],tris[i+8])/CELL), z1=Math.floor(Math.max(tris[i+2],tris[i+5],tris[i+8])/CELL);
     for(let x=x0;x<=x1;x++) for(let z=z0;z<=z1;z++){ const k=key(x,z); let l=grid.get(k); if(!l) grid.set(k,l=[]); l.push(t); }
   }
   stamp=new Int32Array(tris.length/9);
 }
-
-// تقاطع شعاع مع مثلث (Möller–Trumbore)
 function hitTri(t,o,d,max){
   const i=t*9, ax=tris[i],ay=tris[i+1],az=tris[i+2];
   const e1x=tris[i+3]-ax,e1y=tris[i+4]-ay,e1z=tris[i+5]-az, e2x=tris[i+6]-ax,e2y=tris[i+7]-ay,e2z=tris[i+8]-az;
@@ -46,11 +48,12 @@ function hitTri(t,o,d,max){
 }
 function raycast(o,d,max){
   if(!tris) return null;
-  rayId++; let best=max, tri=-1;
-  const n=Math.max(1,Math.ceil(max/(C*.5)));
+  rayId++; if(rayId>2000000000){stamp.fill(0);rayId=1;}
+  let best=max, tri=-1;
+  const n=Math.max(1,Math.ceil(max/(CELL*.5)));
   for(let s=0;s<=n;s++){
-    const at=max*s/n; if(at-C>best) break;
-    const x=Math.floor((o.x+d.x*at)/C), z=Math.floor((o.z+d.z*at)/C);
+    const at=max*s/n; if(at-CELL>best) break;
+    const x=Math.floor((o.x+d.x*at)/CELL), z=Math.floor((o.z+d.z*at)/CELL);
     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){
       const l=grid.get(key(x+dx,z+dz)); if(!l) continue;
       for(const t of l){ if(stamp[t]===rayId) continue; stamp[t]=rayId; const h=hitTri(t,o,d,best); if(h<best){best=h;tri=t;} }
@@ -60,89 +63,115 @@ function raycast(o,d,max){
   const i=tri*9, a=new THREE.Vector3(tris[i],tris[i+1],tris[i+2]);
   const nrm=new THREE.Vector3(tris[i+3],tris[i+4],tris[i+5]).sub(a).cross(new THREE.Vector3(tris[i+6],tris[i+7],tris[i+8]).sub(a)).normalize();
   if(nrm.dot(d)>0) nrm.negate();
-  return {distance:best, point:new THREE.Vector3().copy(d).multiplyScalar(best).add(o), normal:nrm};
+  return {distance:best,point:new THREE.Vector3().copy(d).multiplyScalar(best).add(o),normal:nrm};
 }
-
-// دفع الكبسولة خارج حواف كل سطح قائم قريب (ينزلق على الجدار ولا يعلق)
 function push(p,r){
-  for(let pass=0;pass<3;pass++){
+  const feet=Number.isFinite(p.y)?p.y:0, low=feet+STEP_UP*.35, high=feet+HEAD;
+  for(let pass=0;pass<4;pass++){
     let moved=false;
     for(let cx=-1;cx<=1;cx++) for(let cz=-1;cz<=1;cz++){
       const l=cell(p.x+cx*r,p.z+cz*r); if(!l) continue;
       for(const t of l){
         const i=t*9, y0=Math.min(tris[i+1],tris[i+4],tris[i+7]), y1=Math.max(tris[i+1],tris[i+4],tris[i+7]);
-        if(y1<STEP||y0>HEAD||y1-y0<.02) continue;
+        if(y1<low||y0>high||y1-y0<.04) continue;
         for(let e=0;e<3;e++){
-          const a=i+e*3, b=i+(e+1)%3*3, ex=tris[b]-tris[a], ez=tris[b+2]-tris[a+2], len=ex*ex+ez*ez;
+          const a=i+e*3,b=i+((e+1)%3)*3,ex=tris[b]-tris[a],ez=tris[b+2]-tris[a+2],len=ex*ex+ez*ez;
           const u=len>1e-12?Math.max(0,Math.min(1,((p.x-tris[a])*ex+(p.z-tris[a+2])*ez)/len)):0;
-          const dx=p.x-tris[a]-ex*u, dz=p.z-tris[a+2]-ez*u, d=Math.hypot(dx,dz);
-          if(d<r-1e-4&&d>1e-6){ p.x+=dx/d*(r-d); p.z+=dz/d*(r-d); moved=true; }
+          const dx=p.x-tris[a]-ex*u,dz=p.z-tris[a+2]-ez*u,d=Math.hypot(dx,dz);
+          if(d<r-1e-4&&d>1e-6){p.x+=dx/d*(r-d);p.z+=dz/d*(r-d);moved=true;}
         }
       }
     }
     if(!moved) break;
   }
 }
-function free(x,z){ const p={x,z}; push(p,.45); return Math.hypot(p.x-x,p.z-z)<1e-3; }
-
-// أكبر مساحة متصلة قابلة للمشي، داخل المبنى فقط
-function findSpawns(box){
-  const S=.5, pts=new Map(), down=new THREE.Vector3(0,-1,0), up=new THREE.Vector3(0,1,0), o=new THREE.Vector3();
-  for(let i=0;box.min.x+i*S<box.max.x;i++) for(let k=0;box.min.z+k*S<box.max.z;k++){
-    const x=box.min.x+i*S, z=box.min.z+k*S; o.set(x,1,z);
-    const f=raycast(o,down,1.3); if(!f||Math.abs(f.point.y)>.15) continue;
-    if(!raycast(o,up,5)||!free(x,z)) continue;
-    pts.set(i+','+k,{x,z,i,k});
-  }
-  let best=[];
-  const seen=new Set();
-  pts.forEach((s,id)=>{
-    if(seen.has(id)) return;
-    seen.add(id); const q=[s];
-    for(let h=0;h<q.length;h++){
-      const c=q[h];
-      for(const [di,dk] of [[1,0],[-1,0],[0,1],[0,-1]]){
-        const nid=(c.i+di)+','+(c.k+dk), n=pts.get(nid); if(!n||seen.has(nid)) continue;
-        o.set(c.x,.9,c.z); if(raycast(o,new THREE.Vector3(di,0,dk),S)) continue;
-        seen.add(nid); q.push(n);
-      }
-    }
-    if(q.length>best.length) best=q;
-  });
-  return best;
+function floorAt(x,z,referenceY){
+  const o=new THREE.Vector3(x,referenceY+STEP_UP,z), down=new THREE.Vector3(0,-1,0);
+  const h=raycast(o,down,.95);
+  if(!h||h.normal.y<.65) return null;
+  if(h.point.y>referenceY+STEP_UP+.02||h.point.y<referenceY-.65) return null;
+  return h.point.y;
 }
-
+function free(x,z,y){
+  const p={x,z,y}; push(p,R+.035);
+  return Math.hypot(p.x-x,p.z-z)<.025;
+}
+function findSpawns(box){
+  const S=.40, down=new THREE.Vector3(0,-1,0), up=new THREE.Vector3(0,1,0), o=new THREE.Vector3(), all=[];
+  for(const level of floorLevels){
+    const pts=new Map();
+    const nx=Math.ceil((box.max.x-box.min.x)/S), nz=Math.ceil((box.max.z-box.min.z)/S);
+    for(let i=0;i<=nx;i++) for(let k=0;k<=nz;k++){
+      const x=box.min.x+i*S,z=box.min.z+k*S,y=floorAt(x,z,level);
+      if(y===null||Math.abs(y-level)>.22||!free(x,z,y)) continue;
+      o.set(x,y+.10,z); const ceiling=raycast(o,up,HEAD+.12);
+      if(ceiling&&ceiling.distance<HEAD-.08) continue;
+      pts.set(i+','+k,{x,z,y,i,k});
+    }
+    const seen=new Set();
+    pts.forEach((s,id)=>{
+      if(seen.has(id)) return;
+      seen.add(id); const q=[s];
+      for(let h=0;h<q.length;h++){
+        const c=q[h];
+        for(const [di,dk] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nid=(c.i+di)+','+(c.k+dk),n=pts.get(nid); if(!n||seen.has(nid)) continue;
+          o.set(c.x,c.y+.9,c.z);
+          if(raycast(o,new THREE.Vector3(di,0,dk),S+.04)) continue;
+          seen.add(nid); q.push(n);
+        }
+      }
+      if(q.length>=8){
+        const stride=Math.max(1,Math.floor(q.length/80));
+        for(let i=0;i<q.length;i+=stride) all.push(q[i]);
+      }
+    });
+  }
+  return all;
+}
 window.World={
-  ready:false, map:null, bounds:null, raycast,
-  // موضع عشوائي جديد كل مرة، واللاعب ينظر نحو أوسع اتجاه
+  ready:false,map:null,bounds:null,raycast,
   spawn(){
-    const s=spawns.length?spawns[Math.random()*spawns.length|0]:{x:0,z:0};
-    let yaw=0,far=-1; const o=new THREE.Vector3(s.x,1.4,s.z);
-    for(let i=0;i<12;i++){ const a=i*Math.PI/6, h=raycast(o,new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),20), d=h?h.distance:20; if(d>far){far=d;yaw=a;} }
-    return {x:s.x,z:s.z,yaw};
+    const s=spawns.length?spawns[Math.random()*spawns.length|0]:{x:0,y:0,z:0};
+    let yaw=0,far=-1;const o=new THREE.Vector3(s.x,s.y+1.4,s.z);
+    for(let i=0;i<12;i++){const a=i*Math.PI/6,h=raycast(o,new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),20),d=h?h.distance:20;if(d>far){far=d;yaw=a;}}
+    return {x:s.x,y:s.y||0,z:s.z,yaw};
   },
   move(p,dx,dz){
-    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.05));
-    for(let i=0;i<n;i++){ p.x+=dx/n; p.z+=dz/n; push(p,R); }
+    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.035)),sx=dx/n,sz=dz/n;
+    for(let i=0;i<n;i++){
+      const ox=p.x,oz=p.z,oy=p.y||0;
+      p.x+=sx;p.z+=sz;push(p,R);
+      const fy=floorAt(p.x,p.z,oy);
+      if(fy!==null&&fy-oy<=STEP_UP+.02&&fy-oy>=-.55){p.y=fy;p.vy=0;}
+      else if(fy===null){/* gravity is applied by updateVertical */}
+      if(!Number.isFinite(p.x)||!Number.isFinite(p.z)){p.x=ox;p.z=oz;p.y=oy;break;}
+    }
+  },
+  updateVertical(p,dt){
+    if(!Number.isFinite(p.y)) p.y=0;
+    if(!Number.isFinite(p.vy)) p.vy=0;
+    p.vy-=9.81*dt;p.y+=p.vy*dt;
+    const o=new THREE.Vector3(p.x,p.y+.12,p.z),h=raycast(o,new THREE.Vector3(0,-1,0),Math.max(.35,-p.vy*dt+.22));
+    if(h&&h.normal.y>.65&&p.vy<=0&&h.point.y<=p.y+.13){
+      p.y=h.point.y;p.vy=0;
+    }
+    if(this.bounds&&p.y<this.bounds.min.y-4){
+      const s=this.spawn();p.x=s.x;p.y=s.y;p.z=s.z;p.vx=p.vz=p.vy=0;
+    }
   },
   build(scene){
-    if(this._loading) return;
-    this._loading=true;
-    if(window.S) S('تحميل الخريطة…');
-    new THREE.GLTFLoader().load('models/backrooms.glb?v=1',gltf=>{
-      const map=gltf.scene;
-      index(map);
-      const box=new THREE.Box3().setFromObject(map);
-      spawns=findSpawns(box);
-      scene.add(map);
-      this.map=map; this.bounds=box; this.ready=true;
-      if(typeof this.onReady==='function') this.onReady(this.spawn(),box);
-      if(window.S) S('Backrooms ✓  |  '+spawns.length+' spawn points');
-    },undefined,err=>{
-      this._loading=false;
-      if(window.S) S('تعذر تحميل Backrooms: '+(err&&err.message||err),true);
-      console.error('Backrooms load failed',err);
-    });
+    if(this._loading||this.ready)return;
+    this._loading=true;if(window.S)S('تحميل الخريطة…');
+    new THREE.GLTFLoader().load('models/backrooms.glb?v=20261222-physics1',gltf=>{
+      try{
+        const map=gltf.scene;index(map);
+        const box=new THREE.Box3().setFromObject(map);spawns=findSpawns(box);
+        scene.add(map);this.map=map;this.bounds=box;this.ready=true;
+        if(typeof this.onReady==='function')this.onReady(this.spawn(),box);
+        if(window.S)S('Backrooms ✓ | '+spawns.length+' spawn points | '+floorLevels.length+' floor levels');
+      }catch(err){this._loading=false;if(window.S)S('تعذر تجهيز الخريطة: '+(err.message||err),true);console.error(err);}
+    },undefined,err=>{this._loading=false;if(window.S)S('تعذر تحميل Backrooms: '+(err&&err.message||err),true);console.error('Backrooms load failed',err);});
   }
 };
 })();
