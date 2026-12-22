@@ -1,6 +1,6 @@
 // FLASK — multi-level Backrooms world, capsule collision and floor-following.
 (function(){
-const R=.30, STEP_UP=.30, HEAD=1.70, CELL=1;
+const R=.30, STEP_UP=.30, HEAD=1.70, CELL=1, WALK_NY=.65, G=9.81, MAX_FALL=18;
 let tris=null, grid=new Map(), stamp=null, rayId=0, spawns=[], floorLevels=[];
 const key=(i,k)=>(i+2048)*4096+(k+2048);
 const cell=(x,z)=>grid.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
@@ -65,19 +65,38 @@ function raycast(o,d,max){
   if(nrm.dot(d)>0) nrm.negate();
   return {distance:best,point:new THREE.Vector3().copy(d).multiplyScalar(best).add(o),normal:nrm};
 }
+// يقصّ المثلث على ارتفاع جسم اللاعب فقط، حتى لا يصطدم بأجزاء أعلى أو أسفل منه
+function clipY(poly,limit,sign){
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],da=(a[1]-limit)*sign,db=(b[1]-limit)*sign;
+    if(da>=0) out.push(a);
+    if(da*db<0){const u=da/(da-db);out.push([a[0]+(b[0]-a[0])*u,limit,a[2]+(b[2]-a[2])*u]);}
+  }
+  return out;
+}
+function walkable(i){
+  const ax=tris[i+3]-tris[i],ay=tris[i+4]-tris[i+1],az=tris[i+5]-tris[i+2],bx=tris[i+6]-tris[i],by=tris[i+7]-tris[i+1],bz=tris[i+8]-tris[i+2];
+  const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,l=Math.hypot(nx,ny,nz);
+  return l<1e-12||Math.abs(ny)/l>=WALK_NY;
+}
 function push(p,r){
-  const feet=Number.isFinite(p.y)?p.y:0, low=feet+STEP_UP*.35, high=feet+HEAD;
+  const feet=Number.isFinite(p.y)?p.y:0, low=feet+STEP_UP, high=feet+HEAD;
   for(let pass=0;pass<4;pass++){
     let moved=false;
+    const done=new Set();
     for(let cx=-1;cx<=1;cx++) for(let cz=-1;cz<=1;cz++){
       const l=cell(p.x+cx*r,p.z+cz*r); if(!l) continue;
       for(const t of l){
+        if(done.has(t)) continue; done.add(t);
         const i=t*9, y0=Math.min(tris[i+1],tris[i+4],tris[i+7]), y1=Math.max(tris[i+1],tris[i+4],tris[i+7]);
-        if(y1<low||y0>high||y1-y0<.04) continue;
-        for(let e=0;e<3;e++){
-          const a=i+e*3,b=i+((e+1)%3)*3,ex=tris[b]-tris[a],ez=tris[b+2]-tris[a+2],len=ex*ex+ez*ez;
-          const u=len>1e-12?Math.max(0,Math.min(1,((p.x-tris[a])*ex+(p.z-tris[a+2])*ez)/len)):0;
-          const dx=p.x-tris[a]-ex*u,dz=p.z-tris[a+2]-ez*u,d=Math.hypot(dx,dz);
+        if(y1<=low||y0>=high||walkable(i)) continue;   // الأرضيات والمنحدرات ليست جدرانًا
+        let poly=[[tris[i],tris[i+1],tris[i+2]],[tris[i+3],tris[i+4],tris[i+5]],[tris[i+6],tris[i+7],tris[i+8]]];
+        poly=clipY(clipY(poly,low,1),high,-1);
+        for(let e=0;e<poly.length;e++){
+          const a=poly[e],b=poly[(e+1)%poly.length],ex=b[0]-a[0],ez=b[2]-a[2],len=ex*ex+ez*ez;
+          const u=len>1e-12?Math.max(0,Math.min(1,((p.x-a[0])*ex+(p.z-a[2])*ez)/len)):0;
+          const dx=p.x-a[0]-ex*u,dz=p.z-a[2]-ez*u,d=Math.hypot(dx,dz);
           if(d<r-1e-4&&d>1e-6){p.x+=dx/d*(r-d);p.z+=dz/d*(r-d);moved=true;}
         }
       }
@@ -86,11 +105,14 @@ function push(p,r){
   }
 }
 function floorAt(x,z,referenceY){
-  const o=new THREE.Vector3(x,referenceY+STEP_UP,z), down=new THREE.Vector3(0,-1,0);
-  const h=raycast(o,down,.95);
-  if(!h||h.normal.y<.65) return null;
-  if(h.point.y>referenceY+STEP_UP+.02||h.point.y<referenceY-.65) return null;
+  const o=new THREE.Vector3(x,referenceY+STEP_UP+.02,z), down=new THREE.Vector3(0,-1,0);
+  const h=raycast(o,down,STEP_UP+.62);
+  if(!h||h.normal.y<WALK_NY) return null;
   return h.point.y;
+}
+function headroom(x,z,y){
+  const h=raycast(new THREE.Vector3(x,y+STEP_UP,z),new THREE.Vector3(0,1,0),2);
+  return h?h.distance+STEP_UP:Infinity;
 }
 function free(x,z,y){
   const p={x,z,y}; push(p,R+.035);
@@ -105,7 +127,8 @@ function findSpawns(box){
       const x=box.min.x+i*S,z=box.min.z+k*S,y=floorAt(x,z,level);
       if(y===null||Math.abs(y-level)>.22||!free(x,z,y)) continue;
       o.set(x,y+.10,z); const ceiling=raycast(o,up,HEAD+.12);
-      if(ceiling&&ceiling.distance<HEAD-.08) continue;
+      if(!ceiling){ if(!raycast(o,up,14)) continue; }   // بدون سقف = فوق السطح، ممنوع
+      else if(ceiling.distance<HEAD-.08) continue;
       pts.set(i+','+k,{x,z,y,i,k});
     }
     const seen=new Set();
@@ -122,7 +145,7 @@ function findSpawns(box){
         }
       }
       if(q.length>=8){
-        const stride=Math.max(1,Math.floor(q.length/80));
+        const stride=6;   // كثافة واحدة لكل الطوابق حتى يكون مكان الظهور عادلًا
         for(let i=0;i<q.length;i+=stride) all.push(q[i]);
       }
     });
@@ -140,22 +163,26 @@ window.World={
   move(p,dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.035)),sx=dx/n,sz=dz/n;
     for(let i=0;i<n;i++){
-      const ox=p.x,oz=p.z,oy=p.y||0;
+      const ox=p.x,oz=p.z,oy=p.y||0, grounded=!(p.vy<-1);
       p.x+=sx;p.z+=sz;push(p,R);
-      const fy=floorAt(p.x,p.z,oy);
-      if(fy!==null&&fy-oy<=STEP_UP+.02&&fy-oy>=-.55){p.y=fy;p.vy=0;}
-      else if(fy===null){/* gravity is applied by updateVertical */}
+      if(grounded){
+        const fy=floorAt(p.x,p.z,oy);
+        if(fy!==null){
+          if(fy>oy+.001&&headroom(p.x,p.z,fy)<1.2&&headroom(ox,oz,oy)>=1.2){p.x=ox;p.z=oz;break;}
+          p.y=fy;p.vy=0;
+        }
+      }
       if(!Number.isFinite(p.x)||!Number.isFinite(p.z)){p.x=ox;p.z=oz;p.y=oy;break;}
     }
   },
   updateVertical(p,dt){
     if(!Number.isFinite(p.y)) p.y=0;
     if(!Number.isFinite(p.vy)) p.vy=0;
-    p.vy-=9.81*dt;p.y+=p.vy*dt;
-    const o=new THREE.Vector3(p.x,p.y+.12,p.z),h=raycast(o,new THREE.Vector3(0,-1,0),Math.max(.35,-p.vy*dt+.22));
-    if(h&&h.normal.y>.65&&p.vy<=0&&h.point.y<=p.y+.13){
-      p.y=h.point.y;p.vy=0;
-    }
+    const prev=p.y;
+    p.vy=Math.max(-MAX_FALL,p.vy-G*dt);p.y+=p.vy*dt;
+    // نفحص المسافة كلها من الموضع السابق حتى الجديد كي لا نخترق الأرض عند السقوط
+    const o=new THREE.Vector3(p.x,prev+.12,p.z),h=raycast(o,new THREE.Vector3(0,-1,0),prev-p.y+.14);
+    if(h&&h.normal.y>=WALK_NY&&p.vy<=0){p.y=h.point.y;p.vy=0;}
     if(this.bounds&&p.y<this.bounds.min.y-4){
       const s=this.spawn();p.x=s.x;p.y=s.y;p.z=s.z;p.vx=p.vz=p.vy=0;
     }
@@ -163,7 +190,7 @@ window.World={
   build(scene){
     if(this._loading||this.ready)return;
     this._loading=true;if(window.S)S('تحميل الخريطة…');
-    new THREE.GLTFLoader().load('models/backrooms.glb?v=20261222-physics1',gltf=>{
+    new THREE.GLTFLoader().load('models/backrooms.glb?v=20261222-physics2',gltf=>{
       try{
         const map=gltf.scene;index(map);
         const box=new THREE.Box3().setFromObject(map);spawns=findSpawns(box);

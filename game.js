@@ -214,8 +214,8 @@ function loop(){
     P.vz += ((-nx*sin + ny*cos)*speed - P.vz)*k;
     const ox = P.x, oz = P.z;
     World.move(P, P.vx*dt, P.vz*dt);
-    World.updateVertical(P,dt);
     if(dt>0){ P.vx = (P.x-ox)/dt; P.vz = (P.z-oz)/dt; }   // عند الحائط تتوقف حركة المشي
+    World.updateVertical(P,dt);
     P.speedNow = Math.hypot(P.vx,P.vz);
   }
   // الكبسولة
