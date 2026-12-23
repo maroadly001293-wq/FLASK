@@ -7,7 +7,7 @@
   const Weapon = {
     ready:false, loaded:false, camera:null, scene:null, root:null, model:null,
     flash:null, flashLight:null,
-    ammo:9, capacity:9, reserve:45,
+    ammo:8, capacity:7, reserve:Infinity,
     state:'ready', stateT:0, stateDur:0, reloadLate:0, reloadFlags:null,
     aimHeld:false, sprintWanted:false, sprintHeld:false, fireHeld:false,
     aimTarget:0, aimBlend:0, sprintTarget:0, sprintBlend:0, sprintLock:0,
@@ -90,9 +90,9 @@
 
   // ======================= HUD =======================
   function updateHud(){
-    if(Weapon.ammoEl) Weapon.ammoEl.textContent=Weapon.ammo+' / '+Weapon.capacity;
+    if(Weapon.ammoEl) Weapon.ammoEl.textContent=Weapon.ammo;
     const r=document.getElementById('reserveCount');
-    if(r) r.textContent='+'+Weapon.reserve;
+    if(r) r.textContent='/ ∞';
   }
   function setStatus(text){
     const el=document.getElementById('weaponStatus');
@@ -295,6 +295,7 @@
 
   // ======================= casings / dropped magazine =======================
   const _w=new THREE.Vector3(), _qq=new THREE.Quaternion();
+  function floorAt(p){ const h=window.World&&World.raycast(p,new THREE.Vector3(0,-1,0),6); return h?h.point.y:((window.GAME&&GAME.P.y)||0); }
   function spawnCasing(){
     if(!Weapon.scene||!Weapon.port) return;
     const mesh=new THREE.Mesh(casingGeo,casingMats);
@@ -305,7 +306,7 @@
     mesh.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
     Weapon.camera.getWorldQuaternion(_qq);
     const vel=new THREE.Vector3(1.5+Math.random()*.9, 1.1+Math.random()*.7, .35+Math.random()*.5).applyQuaternion(_qq);
-    Weapon.casings.push({mesh,vel,spin:new THREE.Vector3((Math.random()-.5)*30,(Math.random()-.5)*30,(Math.random()-.5)*30),life:0,bounced:0});
+    Weapon.casings.push({mesh,vel,spin:new THREE.Vector3((Math.random()-.5)*30,(Math.random()-.5)*30,(Math.random()-.5)*30),life:0,bounced:0,floor:floorAt(world)});
     if(Weapon.casings.length>12){const old=Weapon.casings.shift();Weapon.scene.remove(old.mesh);}
   }
   function dropMagazine(){
@@ -318,7 +319,7 @@
     Weapon.scene.add(clone);
     Weapon.camera.getWorldQuaternion(_qq);
     const vel=new THREE.Vector3(.35+Math.random()*.2,-.9,.25).applyQuaternion(_qq);
-    Weapon.droppedMags.push({mesh:clone,vel,spin:new THREE.Vector3(2+Math.random()*2,(Math.random()-.5)*3,(Math.random()-.5)*5),life:0,rest:false});
+    Weapon.droppedMags.push({mesh:clone,vel,spin:new THREE.Vector3(2+Math.random()*2,(Math.random()-.5)*3,(Math.random()-.5)*5),life:0,rest:false,floor:floorAt(clone.position)});
     if(Weapon.droppedMags.length>2){const old=Weapon.droppedMags.shift();Weapon.scene.remove(old.mesh);}
   }
 
@@ -344,11 +345,12 @@
     Weapon.flashLight.intensity=3.4;
     Weapon.sprintLock=.5;       // lower the sprint pose so the shot is not fired from "running" hold
     const k=Weapon.kick, a=1-.4*Weapon.aimBlend;
-    k.vz+=.62*a; k.vp+=1.25*a; k.vr+=(Math.random()-.5)*1.4*a;
+    k.vz+=.85*a; k.vp+=2.3*a; k.vr+=(Math.random()-.5)*1.8*a;
+    if(window.GAME&&GAME.recoil) GAME.recoil(.045-.013*Weapon.aimBlend,(Math.random()-.35)*.014,.012);
     if(Weapon.ammo===0) Weapon.slideLocked=true;   // last round: slide locks back
     spawnCasing();
     Snd.shot();
-    if(window.Ballistics) Ballistics.shoot();
+    if(window.Ballistics) Ballistics.shoot(253,.018*(1-Weapon.aimBlend)+.002);
     updateHud();
     return true;
   };
@@ -356,7 +358,7 @@
   Weapon.reload=function(){
     if(!Weapon.ready||!Weapon.root.visible) return false;
     if(Weapon.state==='reload') return false;
-    if(Weapon.ammo>=Weapon.capacity&&!Weapon.slideLocked){ setStatus('MAG FULL'); return false; }
+    if(Weapon.ammo>=Weapon.capacity+1&&!Weapon.slideLocked){ setStatus('MAG FULL'); return false; }
     if(Weapon.reserve<=0){ setStatus('NO RESERVE'); return false; }
     Weapon.state='reload'; Weapon.stateT=0;
     Weapon.reloadLate=Weapon.slideLocked?.32:0;
@@ -376,14 +378,13 @@
 
   // ======================= per-frame =======================
   function updateParticles(dt){
-    const floorY=.0068;
-    for(let i=Weapon.casings.length-1;i>=0;i--){
+        for(let i=Weapon.casings.length-1;i>=0;i--){
       const c=Weapon.casings[i]; c.life+=dt;
       if(c.life<3.5){
         c.vel.y-=9.8*dt;
         c.mesh.position.addScaledVector(c.vel,dt);
-        if(c.mesh.position.y<floorY){
-          c.mesh.position.y=floorY;
+        if(c.mesh.position.y<c.floor+.0068){
+          c.mesh.position.y=c.floor+.0068;
           if(Math.abs(c.vel.y)>.35&&c.bounced<3){ c.vel.y*=-.38; c.vel.x*=.55; c.vel.z*=.55; c.spin.multiplyScalar(.5); if(c.bounced===0) Snd.tick(); c.bounced++; }
           else { c.vel.set(0,0,0); c.spin.set(0,0,0); }
         }
@@ -397,7 +398,7 @@
         m.vel.y-=9.8*dt;
         m.mesh.position.addScaledVector(m.vel,dt);
         m.mesh.rotation.x+=m.spin.x*dt; m.mesh.rotation.y+=m.spin.y*dt; m.mesh.rotation.z+=m.spin.z*dt;
-        if(m.mesh.position.y<.03){ m.mesh.position.y=.03; m.rest=true; Snd.thud(); }
+        if(m.mesh.position.y<m.floor+.03){ m.mesh.position.y=m.floor+.03; m.rest=true; Snd.thud(); }
       }
       if(m.life>6){ Weapon.scene.remove(m.mesh); Weapon.droppedMags.splice(i,1); }
     }
@@ -438,12 +439,14 @@
     const B=Weapon.base;
     let x=B.x,y=B.y,z=B.z,rx=B.rx,ry=B.ry,rz=B.rz;
     // aim: gun centred, slide top just under the screen centre
-    const chestCam=document.body.classList.contains('mode-chest');   // chest camera sits in front of the shoulder: aim can't be centred
-    x=lerp(x,chestCam?.11:.03,A); y=lerp(y,chestCam?-.07:-.085,A); z=lerp(z,-.46,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
+        x=lerp(x,0,A); y=lerp(y,-(Weapon.box?Weapon.box.max.y:.075)-.004,A); z=lerp(z,-.46,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
     // sprint: ONE hand, gun held up beside the head, muzzle raised
     const P=(window.GAME&&GAME.P)?GAME.P:null; const bob=P?P.bob:0;
     x=lerp(x,.22+Math.cos(bob)*.007,S); y=lerp(y,-.03+Math.abs(Math.sin(bob))*.012,S); z=lerp(z,-.34,S);
     rx=lerp(rx,1.12,S); ry=lerp(ry,-.10,S); rz=lerp(rz,-.10+Math.cos(bob)*.03,S);
+
+    const walk=P?Math.min(1,P.speedNow/2.4)*(1-.8*A)*(1-S):0;
+    x+=Math.cos(bob)*.006*walk; y+=-Math.abs(Math.sin(bob))*.009*walk+Math.sin(performance.now()*.0016)*.0022*(1-.75*A);
 
     // ---- bone channels ----
     let slide=0, trig=0, hammer=0, bolt=0, magBtn=0, magOff=0, magVisible=true;
@@ -475,8 +478,7 @@
       }
       if(t>.86&&!F.seat){
         F.seat=true; Snd.magIn();
-        const need=Weapon.capacity-Weapon.ammo, take=Math.min(need,Weapon.reserve);
-        Weapon.ammo+=take; Weapon.reserve-=take; updateHud();
+        Weapon.ammo=Weapon.capacity+(Weapon.ammo>0?1:0);   // 7+1 updateHud();
         Weapon.kick.vz+=.25;
       }
       if(Weapon.slideLocked&&F.seat){
@@ -549,6 +551,8 @@
     Weapon.grip.getWorldPosition(_g); cam.worldToLocal(_g);                // hand target, camera space
     const reach=(P.armLength||.54)-Weapon.armPad;
     _d.copy(_g).sub(_sh); const len=_d.length();
+    if(len>reach){ const a=_g.lengthSq(), b=_g.dot(_sh), disc=b*b-a*(_sh.lengthSq()-reach*reach);
+      if(disc>0){ const k=(b+Math.sqrt(disc))/a; if(k>.6&&k<1){ Weapon.root.position.addScaledVector(_g,k-1); return; } } }
     if(len>reach){ _d.multiplyScalar((reach-len)/len); Weapon.root.position.add(_d); }
   };
   const _hp=new THREE.Vector3(), _hq=new THREE.Quaternion(), _hs=new THREE.Vector3(), _pole=new THREE.Vector3();
@@ -564,7 +568,31 @@
     // elbow bends down and a little outward (camera space), converted to world
     _pole.set(.45,-1,.25).transformDirection(Weapon.camera.matrixWorld);
     P.holdGun(_hp,_hq,_pole,Weapon.holdW,1);
+    supportHand(P);
   };
+  // left hand: two-handed grip, magazine change, slide check
+  function supportHand(P){
+    if(!window.Melee) return;
+    const cam=Weapon.camera, V=(x,y,z)=>new THREE.Vector3(x,y,z);
+    Weapon.root.updateMatrixWorld(true);
+    const g=Weapon.root.worldToLocal(Weapon.grip.getWorldPosition(V()));
+    const at=(x,y,z)=>g.clone().add(V(x,y,z));
+    const pos=at(-.038,-.022,-.018), t=Weapon.stateT;
+    let w=Weapon.holdW*(1-ease(Weapon.sprintBlend));
+    if(Weapon.state==='reload'){
+      const pouch=V(-.12,-.34,.05).add(g);
+      const off=1-ease((t-.52)/.34), under=at(-.025,-.075-off*MAG_DROP,-.005);
+      pos.lerp(pouch,kf(t,[[.08,0],[.34,1],[.52,0]]));
+      pos.lerp(under,kf(t,[[.36,0],[.54,1],[.92,1],[1.2,0]]));
+    } else if(Weapon.state==='inspect'){
+      const pull=Weapon.slideLocked?0:kf(t,[[.5,0],[.75,.55],[1.15,.55],[1.3,0]]);
+      pos.lerp(at(-.03,.045,-.005+pull*.03),kf(t,[[.2,0],[.48,1],[1.3,1],[1.65,0]]));
+    }
+    const h=Melee.handQuat('L',V(.65,-.12,-.75),V(-1,-.1,-.45));
+    const rq=Weapon.root.getWorldQuaternion(new THREE.Quaternion());
+    const pole=V(-.7,-1,.15).applyQuaternion(cam.quaternion);
+    P.holdGun(Weapon.root.localToWorld(pos),rq.multiply(h.q),pole,w,.85,'L');
+  }
 
   // ======================= controls =======================
   Weapon.bindControls=function(){
@@ -588,7 +616,7 @@
       el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();Snd.init();Snd.resume();fn();},{passive:false});
       el.addEventListener('contextmenu',e=>e.preventDefault());
     };
-    ['fireBtn','fireBtnL'].forEach(id=>hold(id,()=>Weapon.fire(),()=>{}));  // طلقة واحدة لكل ضغطة
+    ['fireBtn','fireBtnL'].forEach(id=>hold(id,()=>{Weapon.fireHeld=true;Weapon.fire();},()=>{Weapon.fireHeld=false;}));  // طلقة واحدة لكل ضغطة
     hold('aimBtn',()=>Weapon.setAiming(true),()=>Weapon.setAiming(false));
     hold('sprintBtn',()=>{Weapon.sprintHeld=true;Weapon.setSprinting(true);},()=>{Weapon.sprintHeld=false;Weapon.setSprinting(false);});
     tap('reloadBtn',()=>Weapon.reload());

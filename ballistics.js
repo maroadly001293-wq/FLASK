@@ -23,13 +23,14 @@ function mark(hit,material,w,h,angle){
 }
 window.Ballistics={
   marks, bullets,
-  shoot(){
+  shoot(speed=SPEED,spread=0){
     if(!scene) init();
     camera.updateMatrixWorld(true);
     const pos=camera.getWorldPosition(V()), dir=camera.getWorldDirection(V());
+    dir.x+=(Math.random()-.5)*spread; dir.y+=(Math.random()-.5)*spread; dir.z+=(Math.random()-.5)*spread; dir.normalize();
     const from=camera.localToWorld(new THREE.Vector3(.07,-.07,-.45));   // قرب الفوهة (للرسم فقط)
     const m=new THREE.Mesh(streak,streakMat); m.visible=false; scene.add(m);
-    bullets.push({pos, vel:dir.multiplyScalar(SPEED), offset:from.sub(pos), m, age:0});
+    bullets.push({pos, vel:dir.multiplyScalar(speed), offset:from.sub(pos), m, age:0});
   },
   // ضربة السكين: مدى 0.9 متر من الكاميرا
   slash(){

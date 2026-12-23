@@ -57,16 +57,19 @@ flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 
 flash.shadow.camera.near = 0.3;
 scene.add(flash, flash.target);   // الكشاف على الخوذة، يتحرك في loop
 const lamp = {pos:new THREE.Vector3(), dir:new THREE.Vector3(0,0,-1), want:new THREE.Vector3()};
-let flashlightOn=true, handLampBlend=0, handLampTarget=0;
+let flashlightOn=true, handLampBlend=0, handLampT=1;
 function toggleFlashlight(){
-  flashlightOn=!flashlightOn; handLampTarget=flashlightOn?0:1;
+  flashlightOn=!flashlightOn; handLampT=0;
   const b=document.getElementById('lightBtn'); if(b) b.textContent=flashlightOn?'LIGHT ON':'LIGHT OFF';
   if(window.Weapon&&Weapon.sound){Weapon.sound.init();Weapon.sound.resume();Weapon.sound.tick();}
 }
 const lightBtn=document.getElementById('lightBtn');
 if(lightBtn){ lightBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();toggleFlashlight();}); }
 addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyL'&&active){e.preventDefault();toggleFlashlight();}});
-const sway = {x:0, y:0, yaw:0, pitch:0};
+const sway = {x:0, y:0, vx:0, vy:0, yaw:0, pitch:0};
+// ارتداد الكاميرا (نابض) + اهتزاز الطلقة
+const rc={p:0,vp:0,y:0,vy:0,s:0};
+function recoil(up,side,shake){ P.pitch=Math.min(1.35,P.pitch+up*.45); P.yaw+=side*.5; rc.vp+=up*16; rc.vy+=side*14; rc.s=Math.max(rc.s,shake); }
 
 // الكبسولة (غير مرئية لكن ظلها يظهر على الأرض)
 const body = new THREE.Group();
@@ -298,28 +301,33 @@ function loop(){
   camera.rotation.z = (bobRoll + turnRoll + swayR + yawLag*0.15)*rk;
   const fovGoal = window.VSS&&VSS.scoped ? VSS.fov(M.fov) : M.fov - (window.Weapon ? Weapon.aimBlend*7 : 0);
   if(Math.abs(camera.fov - fovGoal) > 0.05){ camera.fov += (fovGoal - camera.fov)*Math.min(1, dt*8); camera.updateProjectionMatrix(); }
+  rc.vp+=(-170*rc.p-19*rc.vp)*dt; rc.p+=rc.vp*dt; rc.vy+=(-170*rc.y-19*rc.vy)*dt; rc.y+=rc.vy*dt; rc.s*=Math.exp(-14*dt);
+  camera.rotation.x+=rc.p+(Math.random()-.5)*rc.s; camera.rotation.y+=rc.y+(Math.random()-.5)*rc.s; camera.rotation.z+=(Math.random()-.5)*rc.s*1.5;
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
   if(window.Weapon){
     Weapon.update(dt);
-    // تأخر سلس للسلاح خلف حركة النظر (أخف أثناء التصويب)
-    if(!(window.Melee && Melee.active) && Weapon.ready && Weapon.root && dt>0){
-      const k = 1 - Math.exp(-9*dt), a = 1 - 0.75*Weapon.aimBlend;
-      const vy = Math.max(-4,Math.min(4,(P.camYaw - sway.yaw)/dt)), vp = Math.max(-4,Math.min(4,(P.camPitch - sway.pitch)/dt));
-      sway.x += (vy - sway.x)*k; sway.y += (vp - sway.y)*k;
-      Weapon.root.position.x += sway.x*0.012*a; Weapon.root.position.y -= sway.y*0.010*a;
-      Weapon.root.rotation.y -= sway.x*0.035*a; Weapon.root.rotation.x -= sway.y*0.030*a;
-      Weapon.keepInReach();
+    // وزن السلاح: نابض بكتلة حقيقية (M1911 ≈ 1.1 كغ ، VSS ≈ 2.6 كغ)
+    if(dt>0){
+      const heavy=!!(window.VSS&&VSS.active), K=110/(heavy?2.6:1.1), C=1.4*Math.sqrt(K);
+      const lim=v=>Math.max(-4,Math.min(4,v));
+      sway.vx+=((lim((P.camYaw-sway.yaw)/dt)-sway.x)*K-sway.vx*C)*dt; sway.x+=sway.vx*dt;
+      sway.vy+=((lim((P.camPitch-sway.pitch)/dt)-sway.y)*K-sway.vy*C)*dt; sway.y+=sway.vy*dt;
+      if(window.VSS) VSS.swayOff=sway;
     }
-    // قرب الجدار: يُسحب السلاح ويرتفع فوهته بدل أن يخترقه
     if(!(window.Melee && Melee.active) && Weapon.ready && Weapon.root){
-      Weapon.root.position.z += .16*gunWall; Weapon.root.rotation.x += .7*gunWall;
+      const a=1-.75*Weapon.aimBlend, r=Weapon.root;
+      const side=P.vx*Math.cos(P.yaw)-P.vz*Math.sin(P.yaw);   // ميلان مع الحركة الجانبية
+      r.position.x+=sway.x*.012*a; r.position.y-=sway.y*.010*a+(P.dip||0)*.05*a;
+      r.rotation.y-=sway.x*.035*a; r.rotation.x-=sway.y*.030*a; r.rotation.z-=side*.015*a;
+      r.position.z+=.16*gunWall; r.rotation.x+=.7*gunWall;
+      Weapon.keepInReach();   // بعد كل الإزاحات حتى لا ينفصل المسدس عن اليد
     }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
     else if(window.VSS && VSS.active) VSS.update(P, CFG, dt, gunWall);
     else Weapon.holdHand(dt);
   }
-  handLampBlend+=(handLampTarget-handLampBlend)*(1-Math.exp(-9*dt));
+  handLampT=Math.min(1,handLampT+dt/.7); handLampBlend=Math.sin(Math.PI*handLampT);
   if(window.Player&&Player.ready&&handLampBlend>.001){
     camera.updateMatrixWorld(true);
     const handPos=camera.localToWorld(new THREE.Vector3(-.24,.08,-.30));
@@ -355,7 +363,7 @@ function loop(){
   }
   const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
 }
-window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, dbg:null };
+window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, recoil, dbg:null };
 function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.crouch=P.air=false; P.h=1.70; P.crouchK=P.airK=P.dip=P.land=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
 World.onReady=place;
 loop();

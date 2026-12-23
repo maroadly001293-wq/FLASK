@@ -2,7 +2,7 @@
 (function(){
 const V=(x,y,z)=>new THREE.Vector3(x,y,z), K=.187;           // model -> metres (0.89 m rifle)
 const GRIP=V(0,-.20,.74);                                     // pistol grip (model units)
-const CFG_VSS={cap:10, reserve:40, cooldown:.34, reloadT:2.4};
+const CFG_VSS={cap:10, reserve:Infinity, cooldown:.072, reloadT:2.4};
 const rel=(x,y,z)=>V(x,y,z).sub(GRIP).multiplyScalar(K);
 const G={active:false, scoped:false, speedK:.82, ready:false, ammo:CFG_VSS.cap, reserve:CFG_VSS.reserve,
   state:'ready', t:0, cool:0, kick:0, kickV:0, flashT:0, w:0, run:0, time:0};
@@ -10,7 +10,7 @@ window.VSS=G;
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}, lerp=(a,b,t)=>a+(b-a)*t;
 let root, mag, flash, overlay, camera; const buf={};
 const el=id=>document.getElementById(id);
-function hud(){ if(!G.active) return; el('ammoCount').textContent=G.ammo+' / '+CFG_VSS.cap; el('reserveCount').textContent='+'+G.reserve; }
+function hud(){ if(!G.active) return; el('ammoCount').textContent=G.ammo; el('reserveCount').textContent='/ ∞'; }
 function status(s){ const e=el('weaponStatus'); if(!e) return; e.textContent=s; e.classList.toggle('show',!!s); clearTimeout(G.st); if(s) G.st=setTimeout(()=>e.classList.remove('show'),1100); }
 function play(n,vol){ const S=Weapon.sound; S.init(); S.resume(); if(!S.ctx||!buf[n]) return false;
   const s=S.ctx.createBufferSource(), g=S.ctx.createGain(); s.buffer=buf[n]; s.playbackRate.value=.97+Math.random()*.06; g.gain.value=vol; s.connect(g); g.connect(S.master); s.start(); return true; }
@@ -58,7 +58,7 @@ G.init=function(cam,scene){
     G.ready=true;
     Arsenal.add({name:'VSS', speedK:G.speedK, select(){ G.active=true; G.state='ready'; G.w=0; Weapon.state='ready'; Weapon.holdW=0; Weapon.setVisible(false); root.visible=true; el('weaponHud').firstElementChild.textContent='VSS'; hud(); },
       unselect(){ if(!G.active) return; G.active=G.scoped=false; root.visible=false; overlay.style.display='none'; document.body.classList.remove('scoped');
-        el('weaponHud').firstElementChild.textContent='M1911'; el('ammoCount').textContent=Weapon.ammo+' / '+Weapon.capacity; el('reserveCount').textContent='+'+Weapon.reserve;
+        el('weaponHud').firstElementChild.textContent='M1911'; el('ammoCount').textContent=Weapon.ammo; el('reserveCount').textContent='/ ∞';
         if(window.Player&&Player.ready){ Player.holdGun(V(0,0,0),null,null,0,0,'L'); Player.holdGun(V(0,0,0),null,null,0,0,'R'); } }});
     if(window.S) S('VSS ✓');
   },undefined,()=>{ if(window.S) S('تعذر تحميل VSS',true); });
@@ -74,9 +74,9 @@ G.fire=function(){
   if(G.cool>0||G.state==='reload') return false;
   G.state='ready';
   if(G.ammo<=0){ G.cool=.3; Weapon.sound.dry(); status('EMPTY — RELOAD'); return false; }
-  G.ammo--; G.cool=CFG_VSS.cooldown; G.kickV+=G.scoped?.7:1.1; G.flashT=.04; hud();
+  G.ammo--; G.cool=CFG_VSS.cooldown; G.kickV+=G.scoped?.55:.75; if(GAME.recoil) GAME.recoil(G.scoped?.011:.016,(Math.random()-.45)*.01,.006); G.flashT=.04; hud();
   if(!play('vss_shot',.9)) Weapon.sound.burst('lowpass',700,.8,.18,.7);
-  if(window.Ballistics) Ballistics.shoot();
+  if(window.Ballistics) Ballistics.shoot(290,G.scoped?.0015:.016);
   return true;
 };
 G.reload=function(){
@@ -87,7 +87,7 @@ G.inspect=function(){ if(G.state!=='ready') return false; G.state='inspect'; G.t
 
 G.update=function(P,CFG,dt,wall){
   if(!G.ready||!G.active||!Player.ready) return;
-  G.time+=dt; G.cool=Math.max(0,G.cool-dt); G.flashT=Math.max(0,G.flashT-dt); flash.intensity=G.flashT>0?1:0;
+  G.time+=dt; if(Weapon.fireHeld&&G.state==='ready') G.fire();   // full auto G.cool=Math.max(0,G.cool-dt); G.flashT=Math.max(0,G.flashT-dt); flash.intensity=G.flashT>0?1:0;
   G.kickV+=(-170*G.kick-19*G.kickV)*dt; G.kick+=G.kickV*dt;
   const A=G.state==='ready'?ease(Weapon.aimBlend):0;
   const runGoal=(A<.1&&G.state==='ready'&&G.cool<=0)?Math.max(0,Math.min(1,(P.speedNow-2.2)/1.4)):0;
@@ -105,7 +105,7 @@ G.update=function(P,CFG,dt,wall){
     magDrop=ease((t-.45)/.3)*(1-ease((t-1.05)/.35));
     if(t>.45&&!F.out){F.out=true;Weapon.sound.magOut();}
     if(t>1.15&&!F.in){F.in=true; if(!play('vss_mag',1)) Weapon.sound.magIn();}
-    if(t>1.5&&!F.add){F.add=true; const n=Math.min(CFG_VSS.cap-G.ammo,G.reserve); G.ammo+=n; G.reserve-=n; hud();}
+    if(t>1.5&&!F.add){F.add=true; G.ammo=CFG_VSS.cap; hud();}
     if(G.empty){ pull=ease((t-1.75)/.15)*(1-ease((t-1.95)/.08));
       if(t>1.75&&!F.back){F.back=true;Weapon.sound.slideBack();} if(t>1.95&&!F.fwd){F.fwd=true;Weapon.sound.slideFwd();} }
     if(t>CFG_VSS.reloadT){G.state='ready';status('');}
@@ -115,7 +115,8 @@ G.update=function(P,CFG,dt,wall){
     if(t>2.5){G.state='ready';status('');}
   }
   mag.position.y=-magDrop*1.5; mag.visible=magDrop<.97;
-  root.position.set(x+sx, y+sy, z+G.kick*.55+pull*.02+.12*wall);
+  const sw=G.swayOff||{x:0,y:0}; x+=sw.x*.016*(1-.7*A); y-=sw.y*.014*(1-.7*A); ry-=sw.x*.045*(1-.7*A); rx-=sw.y*.038*(1-.7*A);
+  root.position.set(x+sx, y+sy-(P.dip||0)*.07, z+G.kick*.55+pull*.02+.12*wall);
   root.rotation.set(rx+G.kick*.8+.6*wall, ry, rz, 'YXZ');
   // hands follow the rifle
   camera.updateMatrixWorld(true);
