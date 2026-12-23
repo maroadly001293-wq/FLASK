@@ -201,7 +201,7 @@
     updateHud();
 
     const loader=new THREE.GLTFLoader();
-    loader.load('models/colt_m1911_a1.glb?v=3',gltf=>{
+    loader.load('assets/models/colt_m1911_a1.glb?v=3',gltf=>{
       const model=gltf.scene;
       model.rotation.y=Math.PI/2;       // barrel axis (+X) -> camera forward (-Z)
       model.scale.setScalar(1.12);

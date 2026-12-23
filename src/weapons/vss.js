@@ -16,7 +16,7 @@ function play(n,vol){ const S=Weapon.sound; S.init(); S.resume(); if(!S.ctx||!bu
   const s=S.ctx.createBufferSource(), g=S.ctx.createGain(); s.buffer=buf[n]; s.playbackRate.value=.97+Math.random()*.06; g.gain.value=vol; s.connect(g); g.connect(S.master); s.start(); return true; }
 let loading=false;
 function loadSounds(){ const c=Weapon.sound.ctx; if(!c||loading) return; loading=true;
-  ['vss_shot','vss_mag'].forEach(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(a=>c.decodeAudioData(a,b=>buf[n]=b)).catch(()=>{})); }
+  ['vss_shot','vss_mag'].forEach(n=>fetch('assets/sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(a=>c.decodeAudioData(a,b=>buf[n]=b)).catch(()=>{})); }
 
 // split the single mesh: magazine becomes its own part, the loose display cartridge is removed
 function split(mesh){
@@ -50,7 +50,7 @@ G.init=function(cam,scene){
   camera=cam; root=new THREE.Group(); root.visible=false; cam.add(root); mag=new THREE.Group(); buildScope();
   const fill=new THREE.PointLight(0xffe8d0,.5,1.1); fill.position.set(-.15,.2,.1); root.add(fill);
   flash=new THREE.PointLight(0xff9b3d,0,1.2,2); flash.position.copy(rel(0,.1,-2.45)); root.add(flash);   // suppressed: faint glow only
-  new THREE.GLTFLoader().load('models/vss.glb',g=>{
+  new THREE.GLTFLoader().load('assets/models/vss.glb',g=>{
     const m=g.scene; m.updateMatrixWorld(true);
     const meshes=[]; m.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.material.metalness=Math.min(o.material.metalness,.35); meshes.push(o); } });
     meshes.forEach(split);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>BODYCAM</title>
-<link rel="stylesheet" href="style.css?v=20261222-v10">
+<link rel="stylesheet" href="styles/style.css?v=20261222-v10">
 </head>
 <body class="mode-chest">
 <canvas id="view"></canvas>
@@ -56,15 +56,15 @@ window.onerror=function(m,u,l){var e=document.getElementById('err');if(e){e.styl
 window.addEventListener('unhandledrejection',function(e){var err=document.getElementById('err');if(err){err.style.display='block';err.textContent='خطأ غير معالج: '+(e.reason&&e.reason.message?e.reason.message:String(e.reason));}});
 </script>
 <script>S("JS ✓");</script>
-<script src="three.min.js" onerror="S('تعذر تحميل Three.js',true)"></script>
-<script src="GLTFLoader.js" onerror="S('تعذر تحميل GLTFLoader',true)"></script>
-<script src="player.js?v=20261222-v10" onerror="S('تعذر تحميل player.js',true)"></script>
-<script src="weapon.js?v=20261222-v10" onerror="S('تعذر تحميل weapon.js',true)"></script>
-<script src="world.js?v=20261222-v10"></script>
-<script src="audio.js?v=20261222-v10"></script>
-<script src="melee.js?v=20261222-v10"></script>
-<script src="vss.js?v=10"></script>
-<script src="ballistics.js?v=20261222-v10"></script>
-<script src="game.js?v=20261222-v10" onerror="S('تعذر تحميل game.js',true)"></script>
+<script src="vendor/three.min.js" onerror="S('تعذر تحميل Three.js',true)"></script>
+<script src="vendor/GLTFLoader.js" onerror="S('تعذر تحميل GLTFLoader',true)"></script>
+<script src="src/player/player.js?v=20261222-v10" onerror="S('تعذر تحميل player.js',true)"></script>
+<script src="src/weapons/weapon.js?v=20261222-v10" onerror="S('تعذر تحميل weapon.js',true)"></script>
+<script src="src/world/world.js?v=20261222-v10"></script>
+<script src="src/audio/audio.js?v=20261222-v10"></script>
+<script src="src/weapons/melee.js?v=20261222-v10"></script>
+<script src="src/weapons/vss.js?v=10"></script>
+<script src="src/combat/ballistics.js?v=20261222-v10"></script>
+<script src="src/core/game.js?v=20261222-v10" onerror="S('تعذر تحميل game.js',true)"></script>
 </body>
 </html>

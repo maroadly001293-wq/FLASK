@@ -109,7 +109,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return;
 if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); if(window.VSS) VSS.init(camera, scene); }
 
 if(window.Player && THREE.GLTFLoader){
-  Player.load(scene, 'models/bill.glb?v=1', ()=>{
+  Player.load(scene, 'assets/models/bill.glb?v=1', ()=>{
     scene.remove(body);
     if(window.S) S('الشخصية ✓');
   });

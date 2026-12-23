@@ -24,7 +24,7 @@ Melee.toggle=toggle;
 
 Melee.init=function(camera,scene){
   Melee.camera=camera;
-  new THREE.GLTFLoader().load('models/m9_bayonet_knife.glb',g=>{
+  new THREE.GLTFLoader().load('assets/models/m9_bayonet_knife.glb',g=>{
     const k=new THREE.Group(); g.scene.scale.setScalar(.01); g.scene.position.z=.01; k.add(g.scene);
     g.scene.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.material.metalness=Math.min(o.material.metalness,.35); } });
     k.visible=false; scene.add(k); Melee.knife=k;

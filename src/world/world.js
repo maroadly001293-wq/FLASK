@@ -198,7 +198,7 @@ window.World={
   build(scene){
     if(this._loading||this.ready)return;
     this._loading=true;if(window.S)S('تحميل الخريطة…');
-    new THREE.GLTFLoader().load('models/backrooms.glb?v=20261222-physics2',gltf=>{
+    new THREE.GLTFLoader().load('assets/models/backrooms.glb?v=20261222-physics2',gltf=>{
       try{
         const map=gltf.scene;index(map);
         const box=new THREE.Box3().setFromObject(map);spawns=findSpawns(box);

@@ -1,0 +1,23 @@
+{
+  "source_archive": "FLASK-main (3).zip",
+  "files_moved": {
+    "GLTFLoader.js": "vendor/GLTFLoader.js",
+    "three.min.js": "vendor/three.min.js",
+    "game.js": "src/core/game.js",
+    "player.js": "src/player/player.js",
+    "weapon.js": "src/weapons/weapon.js",
+    "melee.js": "src/weapons/melee.js",
+    "vss.js": "src/weapons/vss.js",
+    "world.js": "src/world/world.js",
+    "audio.js": "src/audio/audio.js",
+    "ballistics.js": "src/combat/ballistics.js",
+    "style.css": "styles/style.css",
+    "Agent_Bill_Profile_Updated.txt": "docs/characters/Agent_Bill_Profile_Updated.txt",
+    "README-M1911-PATCH.txt": "docs/weapons/README-M1911-PATCH.txt"
+  },
+  "asset_directories": {
+    "models": "assets/models",
+    "sounds": "assets/sounds"
+  },
+  "runtime_logic_changed": false
+}

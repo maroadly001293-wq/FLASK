@@ -3,7 +3,7 @@
 const S=window.Weapon&&Weapon.sound; if(!S) return;
 const names=['shot','dry','slide','magout','magin','step1','step2','step3','step4','breath'];
 const raw={}, buf={};
-names.forEach(n=>{ raw[n]=fetch('sounds/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null); });
+names.forEach(n=>{ raw[n]=fetch('assets/sounds/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null); });
 let started=false, breathGain=null, breathSrc=null, effort=0, lastStep=0, lastIdx=0;
 function play(n,vol,rate){
   const c=S.ctx; if(!c||!buf[n]) return false;
