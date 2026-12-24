@@ -124,7 +124,7 @@ G.update=function(P,CFG,dt,wall){
   const rq=root.getWorldQuaternion(new THREE.Quaternion());
   const hand=(side,pos,fingers,back,pole,curl)=>{
     const h=Melee.handQuat(side,fingers,back);
-    Player.holdGun(root.localToWorld(pos),rq.clone().multiply(h.q),pole.applyQuaternion(camera.quaternion),G.w,curl,side);
+    Player.holdGun(root.localToWorld(pos),rq.clone().multiply(h.q),pole.applyQuaternion(camera.quaternion),G.w,curl,side,camera.localToWorld(new THREE.Vector3(side==="L"?-.32:.22,-.46,.02)));
   };
   // keep the grip within the right arm's reach so it never floats away from the hand
   const sh=camera.worldToLocal(Player.bones.R_UpperArm.getWorldPosition(V(0,0,0)));

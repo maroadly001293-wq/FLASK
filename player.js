@@ -155,11 +155,14 @@ function aimBoneAlong(b, dir, w){                 // +X of the bone points to th
 }
 // pos/quat: world transform wanted for the HAND bone. pole: world direction the elbow should bend toward.
 // w: 0..1 blend with the normal arm swing. curl: 0..1 finger closing.
-Player.holdGun = function(pos, quat, pole, w, curl, side){
+Player.holdGun = function(pos, quat, pole, w, curl, side, anchor){
   side = side || 'R';
   if(!Player.ready || !Player.bones.R_UpperArm) return;
   const U = Player.bones[side+'_UpperArm'], F = Player.bones[side+'_Forearm'], H = Player.bones[side+'_Hand'];
+  if(!U.userData.rest) U.userData.rest = U.position.clone();
+  U.position.copy(U.userData.rest);
   if(!(w > 0.001)){ Player.curlFingers(0, side); return; }
+  if(anchor){ Player.group.updateMatrixWorld(true); U.position.lerp(U.parent.worldToLocal(anchor.clone()), w); }
   Player.group.updateMatrixWorld(true);
   U.getWorldPosition(_S); F.getWorldPosition(_E); H.getWorldPosition(_Wr);
   const L1 = _S.distanceTo(_E), L2 = _E.distanceTo(_Wr);

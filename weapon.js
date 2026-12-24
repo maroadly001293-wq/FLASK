@@ -439,7 +439,7 @@
     const B=Weapon.base;
     let x=B.x,y=B.y,z=B.z,rx=B.rx,ry=B.ry,rz=B.rz;
     // aim: gun centred, slide top just under the screen centre
-        x=lerp(x,0,A); y=lerp(y,-(Weapon.box?Weapon.box.max.y:.075)-.004,A); z=lerp(z,-.46,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
+        x=lerp(x,0,A); y=lerp(y,-(Weapon.box?Weapon.box.max.y:.075)-.004,A); z=lerp(z,-.54,A); rx=lerp(rx,0,A); rz=lerp(rz,0,A);
     // sprint: ONE hand, gun held up beside the head, muzzle raised
     const P=(window.GAME&&GAME.P)?GAME.P:null; const bob=P?P.bob:0;
     x=lerp(x,.22+Math.cos(bob)*.007,S); y=lerp(y,-.03+Math.abs(Math.sin(bob))*.012,S); z=lerp(z,-.34,S);
@@ -547,7 +547,7 @@
     if(!P||!P.ready||!P.bones.R_UpperArm||!Weapon.grip) return;
     const cam=Weapon.camera;
     cam.updateMatrixWorld(true); Weapon.root.updateMatrixWorld(true);
-    P.bones.R_UpperArm.getWorldPosition(_sh); cam.worldToLocal(_sh);       // shoulder, camera space
+    _sh.set(.2,-.38,.02);                                                        // shoulder, camera space
     Weapon.grip.getWorldPosition(_g); cam.worldToLocal(_g);                // hand target, camera space
     const reach=(P.armLength||.54)-Weapon.armPad;
     _d.copy(_g).sub(_sh); const len=_d.length();
@@ -567,7 +567,8 @@
     Weapon.grip.matrixWorld.decompose(_hp,_hq,_hs);
     // elbow bends down and a little outward (camera space), converted to world
     _pole.set(.45,-1,.25).transformDirection(Weapon.camera.matrixWorld);
-    P.holdGun(_hp,_hq,_pole,Weapon.holdW,1);
+    _hp.add(new THREE.Vector3(-.012,-.004,-.012).applyQuaternion(Weapon.root.getWorldQuaternion(new THREE.Quaternion())));
+    P.holdGun(_hp,_hq,_pole,Weapon.holdW,1,'R',Weapon.camera.localToWorld(new THREE.Vector3(.2,-.38,.02)));
     supportHand(P);
   };
   // left hand: two-handed grip, magazine change, slide check
@@ -575,9 +576,9 @@
     if(!window.Melee) return;
     const cam=Weapon.camera, V=(x,y,z)=>new THREE.Vector3(x,y,z);
     Weapon.root.updateMatrixWorld(true);
-    const g=Weapon.root.worldToLocal(Weapon.grip.getWorldPosition(V()));
+    const g=Weapon.root.worldToLocal(Weapon.grip.getWorldPosition(V())).add(V(-.012,-.004,-.012));
     const at=(x,y,z)=>g.clone().add(V(x,y,z));
-    const pos=at(-.038,-.022,-.018), t=Weapon.stateT;
+    const pos=at(-.048,-.012,-.024), t=Weapon.stateT;
     let w=Weapon.holdW*(1-ease(Weapon.sprintBlend));
     if(Weapon.state==='reload'){
       const pouch=V(-.12,-.34,.05).add(g);
@@ -590,8 +591,8 @@
     }
     const h=Melee.handQuat('L',V(.65,-.12,-.75),V(-1,-.1,-.45));
     const rq=Weapon.root.getWorldQuaternion(new THREE.Quaternion());
-    const pole=V(-.7,-1,.15).applyQuaternion(cam.quaternion);
-    P.holdGun(Weapon.root.localToWorld(pos),rq.multiply(h.q),pole,w,.85,'L');
+    const pole=V(-.35,-1,0).applyQuaternion(cam.quaternion);
+    P.holdGun(Weapon.root.localToWorld(pos),rq.multiply(h.q),pole,w,.85,'L',cam.localToWorld(new THREE.Vector3(-.46,-.54,-.14)));
   }
 
   // ======================= controls =======================

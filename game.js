@@ -51,7 +51,7 @@ function gridTexture(){
 World.build(scene);
 
 // إضاءة خافتة + كشاف على الكاميرا
-scene.add(new THREE.HemisphereLight(0x8899aa, 0x111111, 0.35));
+scene.add(new THREE.HemisphereLight(0xfff1b8, 0x6b5a24, 1.55));
 const flash = new THREE.SpotLight(0xfff2dd, 2.2, 40, 0.5, 0.45, 1.2);
 flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 0.02; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
 flash.shadow.camera.near = 0.3;
