@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>BODYCAM</title>
-<link rel="stylesheet" href="style.css?v=20261224-v12">
+<link rel="stylesheet" href="style.css?v=20261224-v13">
 </head>
 <body class="mode-chest">
 <canvas id="view"></canvas>
@@ -32,7 +32,6 @@
   <button id="aimBtn" type="button">AIM</button>
   <button id="reloadBtn" type="button">RELOAD</button>
   <button id="inspectBtn" type="button">CHECK</button>
-  <button id="sprintBtn" type="button">RUN</button>
   <button id="jumpBtn" type="button">JUMP</button>
   <button id="crouchBtn" type="button">DOWN</button>
   <button id="lightBtn" type="button">LIGHT ON</button>
@@ -42,12 +41,12 @@
 <div id="start">
   <h1>BODYCAM</h1>
   <p>اللمس: اسحب باليسار للحركة، وباليمين للنظر</p>
-  <p>الكمبيوتر: WASD للحركة، الفأرة للنظر، Shift للركض، زر الفأرة الأيسر للإطلاق، الأيمن للتصويب، Q للسكين، E لتبديل السلاح، R للتلقيم، F للتفقد، L للكشاف، C لتغيير الكاميرا</p>
-  <p>اللمس: أزرار FIRE / AIM / RELOAD / CHECK / RUN للسلاح، وزر 📷 لتغيير الكاميرا</p>
+  <p>الكمبيوتر: WASD للحركة، الفأرة للنظر، Shift للركض، زر الفأرة الأيسر للإطلاق، الأيمن للتصويب، Space للقفز، Z للانحناء، Q للسكين، E لتبديل السلاح، R للتلقيم، F للتفقد، L للكشاف، C لتغيير الكاميرا</p>
+  <p>اللمس: أزرار FIRE / AIM / RELOAD / CHECK للسلاح، والركض تلقائي بدفع العصا إلى آخرها، وزر 📷 لتغيير الكاميرا</p>
   <button id="startBtn">ابدأ التسجيل</button>
   <div id="status" style="direction:ltr;font-size:14px;line-height:1.6"></div>
   <p id="err" style="display:none;color:#ff6b6b;direction:ltr;font-size:14px"></p>
-  <small>v12 &nbsp; Made by Pablo with love MP001293 ✌<br>Player: "INS_S Bill gmod/garry's mod" by Someone (Sketchfab) — CC BY 4.0<br>Weapon: Colt M1911 A1 by lokeig (Sketchfab) — CC BY-NC 4.0<br>VSS: "VSS" by Flynnyashka (Sketchfab) — CC BY 4.0<br>Knife: "M9 Bayonet knife" by Michael Karel (Sketchfab) — CC BY 4.0<br>Sound effects: zapsplat.com, Mixkit, ElevenLabs, freesound_community (Pixabay)</small>
+  <small>v13 &nbsp; Made by Pablo with love MP001293 ✌<br>Player: "INS_S Bill gmod/garry's mod" by Someone (Sketchfab) — CC BY 4.0<br>Weapon: Colt M1911 A1 by lokeig (Sketchfab) — CC BY-NC 4.0<br>VSS: "VSS" by Flynnyashka (Sketchfab) — CC BY 4.0<br>Knife: "M9 Bayonet knife" by Michael Karel (Sketchfab) — CC BY 4.0<br>Sound effects: zapsplat.com, Mixkit, ElevenLabs, freesound_community (Pixabay)</small>
 </div>
 
 <script>
@@ -58,13 +57,13 @@ window.addEventListener('unhandledrejection',function(e){var err=document.getEle
 <script>S("JS ✓");</script>
 <script src="three.min.js" onerror="S('تعذر تحميل Three.js',true)"></script>
 <script src="GLTFLoader.js" onerror="S('تعذر تحميل GLTFLoader',true)"></script>
-<script src="player.js?v=20261224-v12" onerror="S('تعذر تحميل player.js',true)"></script>
-<script src="weapon.js?v=20261224-v12" onerror="S('تعذر تحميل weapon.js',true)"></script>
-<script src="world.js?v=20261224-v12"></script>
-<script src="audio.js?v=20261224-v12"></script>
-<script src="melee.js?v=20261224-v12"></script>
-<script src="vss.js?v=20261224-v12"></script>
-<script src="ballistics.js?v=20261224-v12"></script>
-<script src="game.js?v=20261224-v12" onerror="S('تعذر تحميل game.js',true)"></script>
+<script src="player.js?v=20261224-v13" onerror="S('تعذر تحميل player.js',true)"></script>
+<script src="weapon.js?v=20261224-v13" onerror="S('تعذر تحميل weapon.js',true)"></script>
+<script src="world.js?v=20261224-v13"></script>
+<script src="audio.js?v=20261224-v13"></script>
+<script src="melee.js?v=20261224-v13"></script>
+<script src="vss.js?v=20261224-v13"></script>
+<script src="ballistics.js?v=20261224-v13"></script>
+<script src="game.js?v=20261224-v13" onerror="S('تعذر تحميل game.js',true)"></script>
 </body>
 </html>

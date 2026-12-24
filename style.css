@@ -99,3 +99,24 @@ body.melee #weaponHud,body.melee #aimBtn,body.melee #reloadBtn,body.melee #inspe
 #crouchBtn{right:94px;bottom:318px}
 
 body.scoped #crosshair{display:none}
+
+/* ===== v13: ترتيب بلا تداخل + شاشة بداية قابلة للتمرير ===== */
+#start{overflow-y:auto;touch-action:pan-y;justify-content:safe center}
+#start>*{flex-shrink:0}
+#camBtn{left:auto;right:14px;top:40px;transform:none}
+#lookHint{top:86px!important}
+#fireBtnL{bottom:262px}
+#lightBtn{bottom:192px}
+@media (max-height:520px){
+  #weaponControls button{width:54px!important;height:54px!important;font-size:10px!important}
+  #weaponControls #fireBtn{right:18px;bottom:44px;width:80px!important;height:80px!important}
+  #weaponControls #aimBtn{right:108px;bottom:44px}
+  #weaponControls #crouchBtn{right:172px;bottom:44px}
+  #weaponControls #reloadBtn{right:18px;bottom:134px}
+  #weaponControls #inspectBtn{right:82px;bottom:127px}
+  #weaponControls #jumpBtn{right:146px;bottom:118px}
+  #weaponControls #meleeBtn{right:18px;bottom:198px;font-size:22px!important}
+  #weaponControls #swapBtn{right:82px;bottom:182px}
+  #weaponControls #lightBtn{left:18px;bottom:184px;width:60px!important;height:44px!important}
+  #weaponControls #fireBtnL{left:96px;bottom:184px;width:60px!important;height:60px!important}
+}

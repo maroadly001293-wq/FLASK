@@ -6,7 +6,7 @@ window.Melee=Melee;
 // لإضافة سلاح ناري جديد: Arsenal.add({name, select(), unselect()}) وسيعمل زر SWAP تلقائياً
 const Arsenal=window.Arsenal={ list:[{name:'M1911', select(){ Weapon.setVisible(true); }, unselect(){ Weapon.setVisible(false); }}], i:0,
   add(g){ this.list.push(g); g.unselect(); refresh(); },
-  swap(){ if(this.list.length<2) return; if(Melee.active) return toggle();
+  swap(){ if(this.list.length<2||!window.GAME||!GAME.active) return; if(Melee.active) return toggle();
     this.list[this.i].unselect(); this.i=(this.i+1)%this.list.length; this.list[this.i].select(); } };
 function refresh(){ const b=document.getElementById('swapBtn'); if(b) b.disabled=Arsenal.list.length<2; }
 function toggle(){

@@ -478,7 +478,8 @@
       }
       if(t>.86&&!F.seat){
         F.seat=true; Snd.magIn();
-        Weapon.ammo=Weapon.capacity+(Weapon.ammo>0?1:0);   // 7+1 updateHud();
+        Weapon.ammo=Weapon.capacity+(Weapon.ammo>0?1:0);   // 7+1
+        updateHud();
         Weapon.kick.vz+=.25;
       }
       if(Weapon.slideLocked&&F.seat){

@@ -87,7 +87,8 @@ G.inspect=function(){ if(G.state!=='ready') return false; G.state='inspect'; G.t
 
 G.update=function(P,CFG,dt,wall){
   if(!G.ready||!G.active||!Player.ready) return;
-  G.time+=dt; if(Weapon.fireHeld&&G.state==='ready') G.fire();   // full auto G.cool=Math.max(0,G.cool-dt); G.flashT=Math.max(0,G.flashT-dt); flash.intensity=G.flashT>0?1:0;
+  G.time+=dt; if(Weapon.fireHeld&&G.state==='ready') G.fire();   // إطلاق آلي
+  G.cool=Math.max(0,G.cool-dt); G.flashT=Math.max(0,G.flashT-dt); flash.intensity=G.flashT>0?1:0;
   G.kickV+=(-170*G.kick-19*G.kickV)*dt; G.kick+=G.kickV*dt;
   const A=G.state==='ready'?ease(Weapon.aimBlend):0;
   const runGoal=(A<.1&&G.state==='ready'&&G.cool<=0)?Math.max(0,Math.min(1,(P.speedNow-2.2)/1.4)):0;

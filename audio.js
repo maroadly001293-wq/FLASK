@@ -27,6 +27,7 @@ const vary=()=>.96+Math.random()*.08;
 wrap('shot','shot',1,vary); wrap('dry','dry',.6); wrap('slideBack','slide',.6); wrap('slideFwd','slide',.7,()=>1.15);
 wrap('magOut','magout',.8); wrap('magIn','magin',.9);
 ['pointerdown','touchend','keydown','click'].forEach(e=>addEventListener(e,()=>{S.init();S.resume();decode();},{passive:true}));
+document.addEventListener('visibilitychange',()=>{ if(S.ctx) document.hidden?S.ctx.suspend():S.ctx.resume(); });
 let hum=null, humGain=null, lamps=null, humT=0, dip=1;
 // مواقع المصابيح: مثلثات مادة الإنارة القريبة من السقف، مجمّعة في خلايا
 function findLamps(){

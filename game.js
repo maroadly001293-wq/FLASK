@@ -190,6 +190,7 @@ addEventListener('touchstart',e=>{
   }
 },{passive:false});
 addEventListener('touchmove',e=>{
+  if(!active) return;   // حتى يمكن تمرير شاشة البداية
   e.preventDefault();
   for(const t of e.changedTouches){
     if(t.identifier===moveId){
@@ -295,6 +296,10 @@ function loop(){
     anchor.x + (bobX*Math.cos(P.yaw) + swayX)*pk,
     anchor.y + (bobY + breathY)*pk,
     anchor.z + (-bobX*Math.sin(P.yaw))*pk );
+  // لا تخترق الكاميرا الجدران: شعاع من محور اللاعب إلى موضعها
+  const eye=new THREE.Vector3(P.x,camera.position.y,P.z), off=camera.position.clone().sub(eye), far=off.length();
+  if(far>.001){ off.divideScalar(far); const hit=World.raycast(eye,off,far+.12);
+    if(hit) camera.position.copy(eye).addScaledVector(off,Math.max(0,hit.distance-.12)); }
   camera.rotation.order = 'YXZ';
   camera.rotation.y = P.camYaw;
   camera.rotation.x = P.camPitch + (bobY*0.6 + breathY*2)*rk;
