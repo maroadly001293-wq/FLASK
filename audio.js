@@ -43,7 +43,7 @@ function liftBody(){ if(lifted||!window.Player||!Player.ready) return; lifted=tr
   Player.group.traverse(o=>{ const m=o.isMesh&&o.material; if(!m||!m.map) return; m.emissiveMap=m.map; m.emissive.setRGB(.5,.45,.3); m.needsUpdate=true; }); }
 function humUpdate(dt){
   liftBody();
-  if(!humGain||!window.World||!World.map||!window.GAME) return;
+  if(window.Mission||!humGain||!window.World||!World.map||!window.GAME) return;
   if(!lamps) lamps=findLamps();
   const P=GAME.P; let near=0;
   for(const l of lamps){ const d=Math.hypot(l.x-P.x,l.y-(P.y+1.6),l.z-P.z); near=Math.max(near,1-Math.min(1,Math.max(0,d-1.3)/3.2)); }

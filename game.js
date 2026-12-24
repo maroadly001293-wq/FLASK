@@ -52,6 +52,7 @@ World.build(scene);
 
 // إضاءة خافتة + كشاف على الكاميرا
 scene.add(new THREE.HemisphereLight(0xfff1b8, 0x6b5a24, 1.55));
+if(window.Mission) Mission.setup(scene);
 const flash = new THREE.SpotLight(0xfff2dd, 2.2, 40, 0.5, 0.45, 1.2);
 flash.castShadow = true; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 0.02; flash.shadow.mapSize.set(touchDevice ? 256 : 512, touchDevice ? 256 : 512);
 flash.shadow.camera.near = 0.3;
@@ -236,7 +237,7 @@ function loop(){
     let ix = moveVec.x, iy = moveVec.y;
     if(keys.KeyW||keys.ArrowUp) iy -= 1; if(keys.KeyS||keys.ArrowDown) iy += 1;
     if(keys.KeyA||keys.ArrowLeft) ix -= 1; if(keys.KeyD||keys.ArrowRight) ix += 1;
-    const mag = Math.min(1, Math.hypot(ix,iy));
+    const mag = window.Mission && Mission.busy ? 0 : Math.min(1, Math.hypot(ix,iy));
     running = keys.ShiftLeft || keys.ShiftRight || (moveId!==null && mag>0.9) || (window.Weapon && Weapon.sprintHeld);
     if(P.crouch||mag<.01) running=false;
     if(window.Weapon) Weapon.setSprinting(running);
@@ -358,6 +359,7 @@ function loop(){
   flash.visible=flashlightOn; flash.target.visible=flashlightOn;
   if(window.Sounds && active) Sounds.update(P.bob, P.speedNow, dt);
   if(window.Ballistics && dt>0) Ballistics.update(dt);
+  if(window.Mission) Mission.update(dt, camera.position);
   renderer.render(scene, camera);
 
   // الحبيبات والواجهة
@@ -366,7 +368,8 @@ function loop(){
     document.getElementById('timer').textContent = [s/3600|0, (s/60|0)%60, s%60].map(n=>String(n).padStart(2,'0')).join(':');
     document.getElementById('batbar').firstChild.style.width = Math.max(8, 80 - recT/40) + '%';
   }
-  const n = new Date(); const date = [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-'); document.getElementById('clock').textContent = date+' '+n.toTimeString().slice(0,8);
+  // ساعة المهمة: تبدأ 2019-11-04 الساعة 02:13
+  document.getElementById('clock').textContent = '2019-11-04 ' + new Date(Date.UTC(2019,10,4,2,13,0)+recT*1000).toISOString().slice(11,19);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, recoil, dbg:null };
 function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.crouch=P.air=false; P.h=1.70; P.crouchK=P.airK=P.dip=P.land=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
@@ -378,6 +381,7 @@ function startGame(){
   if(!World.ready){if(window.S) S('انتظر اكتمال تحميل الخريطة',true);return;}
   document.getElementById('start').style.display='none'; active = true;
   place(World.spawn());
+  if(window.Mission) Mission.start();
   if(window.Weapon) Weapon.setVisible(true);
   if(touchDevice){
     restStick();

@@ -1,7 +1,9 @@
 // FLASK — multi-level Backrooms world, capsule collision and floor-following.
 (function(){
 const R=.30, STEP_UP=.30, HEAD=1.70, CELL=1, WALK_NY=.65, G=9.81, MAX_FALL=18;
-let tris=null, grid=new Map(), stamp=null, rayId=0, spawns=[], floorLevels=[];
+// خريطة السجن: التكبير، نقطة البداية، وحدود اللعب (بالمتر بعد التكبير)
+const SCALE=200, SPAWN={x:0,z:80}, AREA={minX:-85,maxX:65,minZ:-25,maxZ:100};
+let tris=null, grid=new Map(), stamp=null, rayId=0, start=null;
 const key=(i,k)=>(i+2048)*4096+(k+2048);
 const cell=(x,z)=>grid.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
 
@@ -14,21 +16,6 @@ function index(map){
     for(let i=0;i<n;i++){ v.fromBufferAttribute(p,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld); out.push(v.x,v.y,v.z); }
   });
   tris=new Float64Array(out);
-  const hist=new Map(), a=new THREE.Vector3(), b=new THREE.Vector3();
-  for(let i=0;i<tris.length;i+=9){
-    a.set(tris[i+3]-tris[i],tris[i+4]-tris[i+1],tris[i+5]-tris[i+2]);
-    b.set(tris[i+6]-tris[i],tris[i+7]-tris[i+1],tris[i+8]-tris[i+2]);
-    a.cross(b); const l=a.length(); if(l<1e-9||Math.abs(a.y)/l<.97) continue;
-    const h=Math.round(tris[i+1]*50)/50; hist.set(h,(hist.get(h)||0)+l/2);
-  }
-  let base=0,best=0; hist.forEach((area,h)=>{ if(area>best){best=area;base=h;} });
-  map.position.y-=base; map.updateMatrixWorld(true);
-  for(let i=1;i<tris.length;i+=3) tris[i]-=base;
-  const maxArea=Math.max(1,best);
-  floorLevels=[...hist.entries()].filter(([h,area])=>area>=maxArea*.018).map(([h])=>+(h-base).toFixed(2));
-  if(!floorLevels.some(h=>Math.abs(h)<.06)) floorLevels.push(0);
-  floorLevels=[...new Set(floorLevels)].sort((a,b)=>a-b);
-
   grid=new Map();
   for(let i=0,t=0;i<tris.length;i+=9,t++){
     const x0=Math.floor(Math.min(tris[i],tris[i+3],tris[i+6])/CELL), x1=Math.floor(Math.max(tris[i],tris[i+3],tris[i+6])/CELL);
@@ -118,54 +105,26 @@ function free(x,z,y){
   const p={x,z,y}; push(p,R+.035);
   return Math.hypot(p.x-x,p.z-z)<.025;
 }
-function findSpawns(box){
-  const S=.40, down=new THREE.Vector3(0,-1,0), up=new THREE.Vector3(0,1,0), o=new THREE.Vector3(), all=[];
-  for(const level of floorLevels){
-    if(level>.5) continue;   // ضمان: لا ظهور أبدًا أعلى من الطابق الرئيسي
-    const pts=new Map();
-    const nx=Math.ceil((box.max.x-box.min.x)/S), nz=Math.ceil((box.max.z-box.min.z)/S);
-    for(let i=0;i<=nx;i++) for(let k=0;k<=nz;k++){
-      const x=box.min.x+i*S,z=box.min.z+k*S,y=floorAt(x,z,level);
-      if(y===null||Math.abs(y-level)>.22||!free(x,z,y)) continue;
-      o.set(x,y+.10,z); const ceiling=raycast(o,up,HEAD+.12);
-      if(!ceiling){ if(!raycast(o,up,14)) continue; }   // بدون سقف = فوق السطح، ممنوع
-      else if(ceiling.distance<HEAD-.08) continue;
-      pts.set(i+','+k,{x,z,y,i,k});
-    }
-    const seen=new Set();
-    pts.forEach((s,id)=>{
-      if(seen.has(id)) return;
-      seen.add(id); const q=[s];
-      for(let h=0;h<q.length;h++){
-        const c=q[h];
-        for(const [di,dk] of [[1,0],[-1,0],[0,1],[0,-1]]){
-          const nid=(c.i+di)+','+(c.k+dk),n=pts.get(nid); if(!n||seen.has(nid)) continue;
-          o.set(c.x,c.y+.9,c.z);
-          if(raycast(o,new THREE.Vector3(di,0,dk),S+.04)) continue;
-          seen.add(nid); q.push(n);
-        }
-      }
-      if(q.length>=8){
-        const stride=6;   // كثافة واحدة لكل الطوابق حتى يكون مكان الظهور عادلًا
-        for(let i=0;i<q.length;i+=stride) all.push(q[i]);
-      }
-    });
+// مكان البداية: أقرب نقطة أرض مفتوحة (بلا سقف ولا جدار) من SPAWN
+function findSpawn(){
+  const down=new THREE.Vector3(0,-1,0);
+  for(let r=0;r<=30;r+=1.5) for(let i=0;i<12;i++){
+    const x=SPAWN.x+Math.cos(i*Math.PI/6)*r, z=SPAWN.z+Math.sin(i*Math.PI/6)*r;
+    const h=raycast(new THREE.Vector3(x,60,z),down,100);
+    if(h&&h.normal.y>=WALK_NY&&free(x,z,h.point.y)) return {x,y:h.point.y,z,yaw:0};
   }
-  return all;
+  return {x:SPAWN.x,y:5,z:SPAWN.z,yaw:0};
 }
 window.World={
   ready:false,map:null,bounds:null,raycast,
-  spawn(){
-    const s=spawns.length?spawns[Math.random()*spawns.length|0]:{x:0,y:0,z:0};
-    let yaw=0,far=-1;const o=new THREE.Vector3(s.x,s.y+1.4,s.z);
-    for(let i=0;i<12;i++){const a=i*Math.PI/6,h=raycast(o,new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)),20),d=h?h.distance:20;if(d>far){far=d;yaw=a;}}
-    return {x:s.x,y:s.y||0,z:s.z,yaw};
-  },
+  area:AREA,
+  spawn(){ return {...start}; },
   move(p,dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.035)),sx=dx/n,sz=dz/n;
     for(let i=0;i<n;i++){
       const ox=p.x,oz=p.z,oy=p.y||0, grounded=!p.air&&!(p.vy<-1);
       p.x+=sx;p.z+=sz;push(p,R);
+      p.x=Math.max(AREA.minX,Math.min(AREA.maxX,p.x));p.z=Math.max(AREA.minZ,Math.min(AREA.maxZ,p.z));
       if(grounded){
         const fy=floorAt(p.x,p.z,oy);
         if(fy!==null){
@@ -198,15 +157,15 @@ window.World={
   build(scene){
     if(this._loading||this.ready)return;
     this._loading=true;if(window.S)S('تحميل الخريطة…');
-    new THREE.GLTFLoader().load('models/backrooms.glb?v=20261222-physics2',gltf=>{
+    new THREE.GLTFLoader().load('models/prison.glb?v=1',gltf=>{
       try{
-        const map=gltf.scene;index(map);
-        const box=new THREE.Box3().setFromObject(map);spawns=findSpawns(box);
+        const map=gltf.scene;map.scale.setScalar(SCALE);index(map);
+        const box=new THREE.Box3().setFromObject(map);start=findSpawn();
         scene.add(map);this.map=map;this.bounds=box;this.ready=true;
         if(typeof this.onReady==='function')this.onReady(this.spawn(),box);
-        if(window.S)S('Backrooms ✓ | '+spawns.length+' spawn points | '+floorLevels.length+' floor levels');
+        if(window.S)S('Prison ✓');
       }catch(err){this._loading=false;if(window.S)S('تعذر تجهيز الخريطة: '+(err.message||err),true);console.error(err);}
-    },undefined,err=>{this._loading=false;if(window.S)S('تعذر تحميل Backrooms: '+(err&&err.message||err),true);console.error('Backrooms load failed',err);});
+    },undefined,err=>{this._loading=false;if(window.S)S('تعذر تحميل خريطة السجن: '+(err&&err.message||err),true);console.error('Backrooms load failed',err);});
   }
 };
 })();
