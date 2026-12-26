@@ -189,7 +189,7 @@ Player.curlFingers = function(c, side){
     if(f.side !== side) continue;
     let a = 0;
     if(f.finger === 0) a = [0.25, 0.35, 0.35][f.joint]*c*(Player.thumbSign||1);       // thumb stays mostly straight, along the slide
-    else a = -[1.1, 1.4, 0.9][f.joint]*c*Player.gripCurl/1.25;                         // four fingers close toward the palm (-Z rotation)
+    else a = -[1.1, 1.4, 0.9][f.joint]*c*Player.gripCurl/1.25*(f.finger===1&&Player.indexK!==undefined?Player.indexK:1);                         // four fingers close toward the palm (-Z rotation)
     if(f.finger === 0){ _qa.setFromAxisAngle(_AX[Player.thumbAxis||'y'], a*(side==='R'?1:-m)); }
     else _qa.setFromAxisAngle(ax, a*m);
     f.bone.quaternion.copy(f.restQ).multiply(_qa);

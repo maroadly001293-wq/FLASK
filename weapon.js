@@ -585,7 +585,7 @@
     // elbow bends down and a little outward (camera space), converted to world
     _pole.set(.45,-1,.25).transformDirection(Weapon.camera.matrixWorld);
     _hp.add(new THREE.Vector3(-.012,-.004,-.012).applyQuaternion(Weapon.root.getWorldQuaternion(new THREE.Quaternion())));
-    P.holdGun(_hp,_hq,_pole,Weapon.holdW,1,'R',Weapon.camera.localToWorld(new THREE.Vector3(.2,-.38,.02)));
+    Tune.hold('M1911',Weapon.root,_hp,_hq,_pole,Weapon.holdW,1,'R',Weapon.camera.localToWorld(new THREE.Vector3(.2,-.38,.02)));
     supportHand(P);
   };
   // left hand: two-handed grip, magazine change, slide check
@@ -609,7 +609,7 @@
     const h=Melee.handQuat('L',V(.65,-.12,-.75),V(-1,-.1,-.45));
     const rq=Weapon.root.getWorldQuaternion(new THREE.Quaternion());
     const pole=V(-.35,-1,0).applyQuaternion(cam.quaternion);
-    P.holdGun(Weapon.root.localToWorld(pos),rq.multiply(h.q),pole,w,.85,'L',cam.localToWorld(new THREE.Vector3(-.46,-.54,-.14)));
+    Tune.hold('M1911',Weapon.root,Weapon.root.localToWorld(pos),rq.multiply(h.q),pole,w,.85,'L',cam.localToWorld(new THREE.Vector3(-.46,-.54,-.14)));
   }
 
   // ======================= controls =======================
