@@ -249,9 +249,9 @@ Player.update = function(P, CFG, mode, dt){
   D.Pelvis = [ -0.02*walkK, pelYaw, 0.035*walkK*cL ];
 
   // ---- العمود الفقري ----
-  const lean = (0.03 + 0.17*runK)*walkK*sgn + (-P.camPitch*0.12) + 0.34*c;
+  const lean = (0.03 + 0.17*runK)*walkK*sgn + (-P.camPitch*0.12) + 0.34*c + (P.leanF||0);
   const twist = -pelYaw * 1.15 / 3;
-  D.Spine  = [ lean*.30, twist, 0 ];
+  D.Spine  = [ lean*.30, twist, (P.leanS||0) ];
   D.Spine1 = [ lean*.30 + 0.004*breathe, twist, 0 ];
   D.Spine2 = [ lean*.40 + 0.012*breathe, twist, 0 ];
   D.Spine4 = [ 0.006*breathe, 0, 0 ];
@@ -266,7 +266,9 @@ Player.update = function(P, CFG, mode, dt){
   const f1 = sgn*aLeg*sL, f2 = sgn*aLeg*sR;
   const k1 = 0.10 + kneeA*Math.max(0, sgn*cL), k2 = 0.10 + kneeA*Math.max(0, sgn*cR);
   D.L_Thigh = [ -f1, 0, 0 ];  D.R_Thigh = [ -f2, 0, 0 ];
-  D.L_Calf  = [  k1, 0, 0 ];  D.R_Calf  = [  k2, 0, 0 ];
+  const tk=P.turnK||0, ts=Math.sin(t*9);
+  D.L_Calf  = [  k1 + tk*.55*Math.max(0,ts), 0, 0 ];  D.R_Calf  = [  k2 + tk*.55*Math.max(0,-ts), 0, 0 ];
+  D.L_Thigh[0] -= tk*.28*Math.max(0,ts); D.R_Thigh[0] -= tk*.28*Math.max(0,-ts);
   D.L_Foot  = [ (f1 - k1)*0.75, 0, 0 ]; D.R_Foot = [ (f2 - k2)*0.75, 0, 0 ];
 
   D.L_Thigh[0] += -1.25*c - 0.75*a; D.R_Thigh[0] += -1.25*c - 0.35*a;

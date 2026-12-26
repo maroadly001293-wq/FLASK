@@ -74,7 +74,7 @@ G.fire=function(){
   if(G.cool>0||G.state==='reload') return false;
   G.state='ready';
   if(G.ammo<=0){ G.cool=.3; Weapon.sound.dry(); status('EMPTY — RELOAD'); return false; }
-  G.ammo--; G.cool=CFG_VSS.cooldown; G.kickV+=G.scoped?.55:.75; if(GAME.recoil) GAME.recoil(G.scoped?.011:.016,(Math.random()-.45)*.01,.006); G.flashT=.04; hud();
+  G.ammo--; G.cool=CFG_VSS.cooldown; G.kickV+=G.scoped?.55:.75; if(window.Human) Human.shot(.45,G.scoped?.011:.016,(Math.random()-.45)*.01,.006); G.flashT=.04; hud();
   if(!play('vss_shot',.9)) Weapon.sound.burst('lowpass',700,.8,.18,.7);
   if(window.Ballistics) Ballistics.shoot(290,G.scoped?.0015:.016);
   return true;
@@ -119,6 +119,7 @@ G.update=function(P,CFG,dt,wall){
   const sw=G.swayOff||{x:0,y:0}; x+=sw.x*.016*(1-.7*A); y-=sw.y*.014*(1-.7*A); ry-=sw.x*.045*(1-.7*A); rx-=sw.y*.038*(1-.7*A);
   root.position.set(x+sx, y+sy-(P.dip||0)*.07, z+G.kick*.55+pull*.02+.12*wall);
   root.rotation.set(rx+G.kick*.8+.6*wall, ry, rz, 'YXZ');
+  if(window.Human) Human.apply(root,1-.7*A);
   // hands follow the rifle
   camera.updateMatrixWorld(true);
   G.w+=(1-G.w)*(1-Math.exp(-10*dt));

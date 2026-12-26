@@ -245,7 +245,7 @@ function loop(){
     const speed = mag * (P.crouch ? 1.2 : running ? CFG.runSpeed : CFG.walkSpeed) * (window.VSS&&VSS.active&&!Melee.active?VSS.speedK:1), len = Math.hypot(ix,iy) || 1;
     const nx = ix/len, ny = iy/len; if(mag>0.01){ P.dirX = nx; P.dirY = ny; }
     const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
-    const k = 1 - Math.exp(-(mag>0.01 ? 7 : 10)*dt);
+    const k = 1 - Math.exp(-(mag>0.01 ? 4.5 : 6.5)*dt);
     P.vx += ((nx*cos + ny*sin)*speed - P.vx)*k;
     P.vz += ((-nx*sin + ny*cos)*speed - P.vz)*k;
     const ox = P.x, oz = P.z, oy = P.y;
@@ -265,7 +265,10 @@ function loop(){
   body.position.set(P.x, (P.y||0)+.85, P.z); body.rotation.y = P.yaw;
 
   // الجسم يلحق اتجاه اللاعب بتأخر خفيف ، والكاميرا لها تأخرها الخاص حسب المنظور
-  P.bodyYaw += (P.yaw - P.bodyYaw) * (1 - Math.exp(-7*dt));
+  const turnD = P.yaw - P.bodyYaw;
+  if(P.speedNow>.3 || Math.abs(turnD)>.6) P.turning=true; else if(Math.abs(turnD)<.05) P.turning=false;
+  if(P.turning) P.bodyYaw += turnD * (1 - Math.exp(-(P.speedNow>.3?7:4.5)*dt));
+  P.turnK = (P.turnK||0) + ((P.turning&&P.speedNow<=.3?1:0) - (P.turnK||0))*(1-Math.exp(-10*dt));
   P.camYaw += (P.yaw - P.camYaw) * (1 - Math.exp(-M.lagYaw*dt));
   P.camPitch += (P.pitch - P.camPitch) * (1 - Math.exp(-M.lagPitch*dt));
   const yawLag = P.yaw - P.camYaw;
@@ -314,11 +317,13 @@ function loop(){
   camera.rotation.x+=rc.p+(Math.random()-.5)*rc.s; camera.rotation.y+=rc.y+(Math.random()-.5)*rc.s; camera.rotation.z+=(Math.random()-.5)*rc.s*1.5;
   if(window.GAME && GAME.dbg){ camera.position.fromArray(GAME.dbg.pos); camera.lookAt(new THREE.Vector3().fromArray(GAME.dbg.look)); if(GAME.dbg.fov){camera.fov=GAME.dbg.fov;camera.updateProjectionMatrix();} }
 
+  if(window.Human && active){ Human.update(P,CFG,dt); Human.cam(camera); }
+
   if(window.Weapon){
     Weapon.update(dt);
     // وزن السلاح: نابض بكتلة حقيقية (M1911 ≈ 1.1 كغ ، VSS ≈ 2.6 كغ)
     if(dt>0){
-      const heavy=!!(window.VSS&&VSS.active), K=110/(heavy?2.6:1.1), C=1.4*Math.sqrt(K);
+      const heavy=!!(window.VSS&&VSS.active), K=110/(heavy?2.6:1.1), C=1.05*Math.sqrt(K);
       const lim=v=>Math.max(-2.5,Math.min(2.5,v));
       sway.vx+=((lim((P.camYaw-sway.yaw)/dt)-sway.x)*K-sway.vx*C)*dt; sway.x+=sway.vx*dt;
       sway.vy+=((lim((P.camPitch-sway.pitch)/dt)-sway.y)*K-sway.vy*C)*dt; sway.y+=sway.vy*dt;
@@ -330,6 +335,7 @@ function loop(){
       r.position.x+=sway.x*.012*a; r.position.y-=sway.y*.010*a+(P.dip||0)*.05*a;
       r.rotation.y-=sway.x*.035*a; r.rotation.x-=sway.y*.030*a; r.rotation.z-=side*.015*a;
       r.position.z+=.16*gunWall; r.rotation.x+=.7*gunWall;
+      if(window.Human) Human.apply(r,a);
       Weapon.keepInReach();   // بعد كل الإزاحات حتى لا ينفصل المسدس عن اليد
     }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);

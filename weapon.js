@@ -350,7 +350,7 @@
     Weapon.sprintLock=.5;       // lower the sprint pose so the shot is not fired from "running" hold
     const k=Weapon.kick, a=1-.4*Weapon.aimBlend;
     k.vz+=.85*a; k.vp+=2.3*a; k.vr+=(Math.random()-.5)*1.8*a;
-    if(window.GAME&&GAME.recoil) GAME.recoil(.045-.013*Weapon.aimBlend,(Math.random()-.35)*.014,.012);
+    if(window.Human) Human.shot(1-.35*Weapon.aimBlend,.045-.013*Weapon.aimBlend,(Math.random()-.35)*.014,.012);
     if(Weapon.ammo===0) Weapon.slideLocked=true;   // last round: slide locks back
     spawnCasing();
     Snd.shot();
@@ -585,7 +585,11 @@
     // elbow bends down and a little outward (camera space), converted to world
     _pole.set(.45,-1,.25).transformDirection(Weapon.camera.matrixWorld);
     _hp.add(new THREE.Vector3(-.012,-.004,-.012).applyQuaternion(Weapon.root.getWorldQuaternion(new THREE.Quaternion())));
-    Tune.hold('M1911',Weapon.root,_hp,_hq,_pole,Weapon.holdW,1,'R',Weapon.camera.localToWorld(new THREE.Vector3(.2,-.38,.02)));
+    const want_=Tune.hold('M1911',Weapon.root,_hp,_hq,_pole,Weapon.holdW,1,'R',Weapon.camera.localToWorld(new THREE.Vector3(.2,-.38,.02)));
+    if(Weapon.holdW>.98){
+      const got=Weapon.camera.worldToLocal(P.bones.R_Hand.getWorldPosition(new THREE.Vector3()));
+      Weapon.root.position.addScaledVector(got.sub(Weapon.camera.worldToLocal(want_)),1-Weapon.aimBlend);
+    }
     supportHand(P);
   };
   // left hand: two-handed grip, magazine change, slide check

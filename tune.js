@@ -21,6 +21,7 @@ window.Tune={
     Player.indexK=t.i/100;
     Player.holdGun(p,r,pole,w,curl*t.c/100,s,anchor);
     Player.indexK=1;
+    return p;
   }
 };
 const el=(tag,css,text,parent)=>{ const n=document.createElement(tag); n.style.cssText=css; if(text) n.textContent=text; if(parent) parent.appendChild(n); return n; };
