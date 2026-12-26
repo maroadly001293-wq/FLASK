@@ -12,13 +12,13 @@ const save=()=>{ try{ localStorage.setItem(STORE,JSON.stringify(data)); }catch(e
 const rq=new THREE.Quaternion(), q=new THREE.Quaternion(), e=new THREE.Euler(), v=new THREE.Vector3(), d=THREE.MathUtils.degToRad;
 window.Tune={
   // الإزاحات بمحاور السلاح نفسه، فتبقى ثابتة أثناء التلقيم والركض
-  hold(name,root,pos,quat,pole,w,curl,s,anchor){
+  hold(name,root,pos,quat,pole,w,curl,s,anchor,index){
     const t=get(name,s);
     root.getWorldQuaternion(rq);
     const p=pos.clone().add(v.set(t.x,t.y,-t.z).multiplyScalar(.01).applyQuaternion(rq));
     q.setFromEuler(e.set(d(t.rx),d(t.ry),d(t.rz),'YXZ'));
     const r=rq.clone().multiply(q).multiply(rq.clone().invert()).multiply(quat);
-    Player.indexK=t.i/100;
+    Player.indexK=t.i/100*(index===undefined?1:index);
     Player.holdGun(p,r,pole,w,curl*t.c/100,s,anchor);
     Player.indexK=1;
     return p;
@@ -31,7 +31,7 @@ const panel=el('div','position:fixed;left:8px;top:52px;z-index:50;display:none;m
 panel.dir='rtl';
 // حتى لا تتحول لمسات اللوحة إلى حركة أو إطلاق نار
 ['touchstart','touchmove','touchend','pointerdown','pointerup','mousedown','mouseup','click'].forEach(n=>[panel,toggle].forEach(o=>o.addEventListener(n,ev=>ev.stopPropagation())));
-const weapon=()=>window.VSS&&VSS.active?'VSS':'M1911';
+const weapon=()=>window.Shotgun&&Shotgun.active?'870':window.VSS&&VSS.active?'VSS':'M1911';
 const title=el('div','font-weight:bold;margin-bottom:4px;','',panel);
 const hand=el('button',BTN+'width:100%;margin-bottom:6px;','',panel);
 const values=F.map(([k,label,step,unit])=>{

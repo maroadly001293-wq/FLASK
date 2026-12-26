@@ -110,7 +110,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return;
   else if(e.code==='Digit1') setMode('chest'); else if(e.code==='Digit2') setMode('helmet'); else if(e.code==='Digit3') setMode('eyes'); });
 
 // ============ تحميل الشخصية ============
-if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); if(window.VSS) VSS.init(camera, scene); }
+if(window.Weapon && THREE.GLTFLoader){ Weapon.init(camera, scene); Weapon.bindControls(); if(window.Melee) Melee.init(camera, scene); if(window.VSS) VSS.init(camera, scene); if(window.Shotgun) Shotgun.init(camera); }
 
 if(window.Player && THREE.GLTFLoader){
   Player.load(scene, 'models/bill.glb?v=1', ()=>{
@@ -340,6 +340,7 @@ function loop(){
     }
     if(window.Melee && Melee.active) Melee.update(P, CFG, dt);
     else if(window.VSS && VSS.active) VSS.update(P, CFG, dt, gunWall);
+    else if(window.Shotgun && Shotgun.active) Shotgun.update(P, CFG, dt, gunWall);
     else Weapon.holdHand(dt);
   }
   handLampT=Math.min(1,handLampT+dt/.7); handLampBlend=Math.sin(Math.PI*handLampT);

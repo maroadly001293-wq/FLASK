@@ -3,7 +3,7 @@
 const SPEED=253, G=9.81, LIFE=1.5;      // سرعة طلقة ‎.45 ACP
 const bullets=[], marks=[];
 const V=()=>new THREE.Vector3(), Z=new THREE.Vector3(0,0,1);
-let scene, camera, holeMat, cutMat, plane, streak, streakMat;
+let spikeMat, scene, camera, holeMat, cutMat, plane, streak, streakMat;
 function tex(draw){ const c=document.createElement('canvas'); c.width=c.height=64; draw(c.getContext('2d')); return new THREE.CanvasTexture(c); }
 function mat(t){ return new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,color:0xbbbbbb}); }
 function blob(g,r,style){ g.fillStyle=style; g.beginPath(); for(let i=0;i<14;i++){ const a=i/14*6.283, k=r*(.65+Math.random()*.6); g.lineTo(32+Math.cos(a)*k,32+Math.sin(a)*k); } g.fill(); }
@@ -23,14 +23,14 @@ function mark(hit,material,w,h,angle){
 }
 window.Ballistics={
   marks, bullets,
-  shoot(speed=SPEED,spread=0){
+  shoot(speed=SPEED,spread=0,fx){
     if(!scene) init();
     camera.updateMatrixWorld(true);
     const pos=camera.getWorldPosition(V()), dir=camera.getWorldDirection(V());
     dir.x+=(Math.random()-.5)*spread; dir.y+=(Math.random()-.5)*spread; dir.z+=(Math.random()-.5)*spread; dir.normalize();
     const from=camera.localToWorld(new THREE.Vector3(.07,-.07,-.45));   // قرب الفوهة (للرسم فقط)
     const m=new THREE.Mesh(streak,streakMat); m.visible=false; scene.add(m);
-    bullets.push({pos, vel:dir.multiplyScalar(speed), offset:from.sub(pos), m, age:0});
+    bullets.push({pos, vel:dir.multiplyScalar(speed), offset:from.sub(pos), m, age:0, fx});
   },
   // ضربة السكين: مدى 0.9 متر من الكاميرا
   slash(){
@@ -45,7 +45,9 @@ window.Ballistics={
     for(let i=bullets.length-1;i>=0;i--){
       const b=bullets[i]; b.age+=dt; b.vel.y-=G*dt;
       const len=b.vel.length()*dt, dir=b.vel.clone().normalize(), hit=len>0?World.raycast(b.pos,dir,len):null;
-      if(hit){ const s=.075+Math.random()*.035; mark(hit,holeMat,s,s*(.7+Math.random()*.4),Math.random()*6.283); }
+      if(hit&&b.fx==='spike'){ if(!spikeMat){ spikeMat=cutMat.clone(); spikeMat.color.set(0x44ff66); }
+        for(let n=0;n<3;n++) mark(hit,spikeMat,.2,.04,n*1.047); }
+      else if(hit){ const s=(b.fx==='slug'?.17:.075)+Math.random()*.035; mark(hit,holeMat,s,s*(.7+Math.random()*.4),Math.random()*6.283); }
       else b.pos.addScaledVector(b.vel,dt);
       if(hit||b.age>LIFE){ scene.remove(b.m); bullets.splice(i,1); continue; }
       const fade=Math.max(0,1-b.age*8);

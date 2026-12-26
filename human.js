@@ -9,7 +9,7 @@ let level=1; try{ const n=parseFloat(localStorage.getItem('flask-real')); if(n>=
 const H=window.Human={
   update(P,CFG,dt){
     if(!(dt>0)) return; t+=dt;
-    const mass=window.VSS&&VSS.active?2.6:1.1, s=Math.sin(P.yaw), c=Math.cos(P.yaw), dvx=(P.vx-lvx)/dt, dvz=(P.vz-lvz)/dt, k=1-Math.exp(-10*dt);
+    const mass=window.Shotgun&&Shotgun.active?3.2:window.VSS&&VSS.active?2.6:1.1, s=Math.sin(P.yaw), c=Math.cos(P.yaw), dvx=(P.vx-lvx)/dt, dvz=(P.vz-lvz)/dt, k=1-Math.exp(-10*dt);
     lvx=P.vx; lvz=P.vz;
     af+=(clamp(-dvx*s-dvz*c,25)-af)*k; ar+=(clamp(dvx*c-dvz*s,25)-ar)*k;
     const g=.003*Math.sqrt(mass)*level, K=110/mass;
