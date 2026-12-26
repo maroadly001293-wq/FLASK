@@ -6,11 +6,11 @@ const CFG = {
   runSpeed: 4.8,         // سرعة الركض
   fov: 82,               // زاوية الرؤية (أكبر = عدسة أوسع)
   camHeight: 1.45,       // ارتفاع الكاميرا (على الصدر)
-  bobWalk: 0.078,        // قوة اهتزاز المشي
-  bobRun: 0.145,          // قوة اهتزاز الركض
+  bobWalk: 0.045,        // قوة اهتزاز المشي
+  bobRun: 0.08,          // قوة اهتزاز الركض
   stepFreqWalk: 7.4,     // سرعة الخطوات
   stepFreqRun: 10.2,
-  rollAmount: 0.065,     // ميلان الكاميرا أثناء المشي
+  rollAmount: 0.028,     // ميلان الكاميرا أثناء المشي
   turnRoll: 0.72,        // ميلان عند الدوران
   lagYaw: 2.8,             // تأخر الكاميرا بالدوران (أقل = تأخر أكثر)
   lagPitch: 3.8,
@@ -248,10 +248,13 @@ function loop(){
     const k = 1 - Math.exp(-(mag>0.01 ? 7 : 10)*dt);
     P.vx += ((nx*cos + ny*sin)*speed - P.vx)*k;
     P.vz += ((-nx*sin + ny*cos)*speed - P.vz)*k;
-    const ox = P.x, oz = P.z;
+    const ox = P.x, oz = P.z, oy = P.y;
     World.move(P, P.vx*dt, P.vz*dt);
     if(dt>0){ P.vx = (P.x-ox)/dt; P.vz = (P.z-oz)/dt; }   // عند الحائط تتوقف حركة المشي
     World.updateVertical(P,dt);
+    // تنعيم الدرج: الكاميرا تلحق الارتفاع الجديد تدريجيا
+    if(!P.air && Math.abs(P.y-oy)<.65) P.stepS=Math.max(-.35,Math.min(.35,(P.stepS||0)+oy-P.y));
+    P.stepS=(P.stepS||0)*Math.exp(-12*dt);
     if(P.land){ P.dip=Math.min(.85,P.land/6.5); P.land=0; }
     P.crouchK+=((P.crouch?1:0)-P.crouchK)*(1-Math.exp(-9*dt));
     P.airK+=((P.air?1:0)-P.airK)*(1-Math.exp(-12*dt));
@@ -262,7 +265,7 @@ function loop(){
   body.position.set(P.x, (P.y||0)+.85, P.z); body.rotation.y = P.yaw;
 
   // الجسم يلحق اتجاه اللاعب بتأخر خفيف ، والكاميرا لها تأخرها الخاص حسب المنظور
-  P.bodyYaw += (P.yaw - P.bodyYaw) * (1 - Math.exp(-3.5*dt));
+  P.bodyYaw += (P.yaw - P.bodyYaw) * (1 - Math.exp(-7*dt));
   P.camYaw += (P.yaw - P.camYaw) * (1 - Math.exp(-M.lagYaw*dt));
   P.camPitch += (P.pitch - P.camPitch) * (1 - Math.exp(-M.lagPitch*dt));
   const yawLag = P.yaw - P.camYaw;
@@ -295,7 +298,7 @@ function loop(){
   const pk = M.posK, rk = M.rotK;
   camera.position.set(
     anchor.x + (bobX*Math.cos(P.yaw) + swayX)*pk,
-    anchor.y + (bobY + breathY)*pk,
+    anchor.y + (bobY + breathY)*pk + (P.stepS||0),
     anchor.z + (-bobX*Math.sin(P.yaw))*pk );
   // لا تخترق الكاميرا الجدران: شعاع من محور اللاعب إلى موضعها
   const eye=new THREE.Vector3(P.x,camera.position.y,P.z), off=camera.position.clone().sub(eye), far=off.length();
@@ -316,7 +319,7 @@ function loop(){
     // وزن السلاح: نابض بكتلة حقيقية (M1911 ≈ 1.1 كغ ، VSS ≈ 2.6 كغ)
     if(dt>0){
       const heavy=!!(window.VSS&&VSS.active), K=110/(heavy?2.6:1.1), C=1.4*Math.sqrt(K);
-      const lim=v=>Math.max(-4,Math.min(4,v));
+      const lim=v=>Math.max(-2.5,Math.min(2.5,v));
       sway.vx+=((lim((P.camYaw-sway.yaw)/dt)-sway.x)*K-sway.vx*C)*dt; sway.x+=sway.vx*dt;
       sway.vy+=((lim((P.camPitch-sway.pitch)/dt)-sway.y)*K-sway.vy*C)*dt; sway.y+=sway.vy*dt;
       if(window.VSS) VSS.swayOff=sway;
@@ -372,7 +375,7 @@ function loop(){
   document.getElementById('clock').textContent = '2019-11-04 ' + new Date(Date.UTC(2019,10,4,2,13,0)+recT*1000).toISOString().slice(11,19);
 }
 window.GAME = { setMode, P, keys, camera, scene, canvas, renderer, get active(){return active}, toggleFlashlight, recoil, dbg:null };
-function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.crouch=P.air=false; P.h=1.70; P.crouchK=P.airK=P.dip=P.land=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
+function place(s){ P.x=s.x; P.y=Number.isFinite(s.y)?s.y:0; P.z=s.z; P.vx=P.vy=P.vz=0; P.crouch=P.air=false; P.h=1.70; P.crouchK=P.airK=P.dip=P.land=P.stepS=0; P.yaw=P.camYaw=P.bodyYaw=sway.yaw=s.yaw; P.pitch=P.camPitch=0; }
 World.onReady=place;
 loop();
 

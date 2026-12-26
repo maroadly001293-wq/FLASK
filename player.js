@@ -160,7 +160,7 @@ Player.holdGun = function(pos, quat, pole, w, curl, side, anchor){
   if(!Player.ready || !Player.bones.R_UpperArm) return;
   const U = Player.bones[side+'_UpperArm'], F = Player.bones[side+'_Forearm'], H = Player.bones[side+'_Hand'];
   if(!U.userData.rest) U.userData.rest = U.position.clone();
-  U.position.copy(U.userData.rest);
+  if(anchor || !(w > 0.001)) U.position.copy(U.userData.rest); else U.position.lerp(U.userData.rest, w);   // بلا قفزة في الكتف
   if(!(w > 0.001)){ Player.curlFingers(0, side); return; }
   if(anchor){ Player.group.updateMatrixWorld(true); U.position.lerp(U.parent.worldToLocal(anchor.clone()), w); }
   Player.group.updateMatrixWorld(true);
@@ -264,7 +264,7 @@ Player.update = function(P, CFG, mode, dt){
 
   // ---- الأرجل ----
   const f1 = sgn*aLeg*sL, f2 = sgn*aLeg*sR;
-  const k1 = 0.10 + kneeA*Math.max(0, cL), k2 = 0.10 + kneeA*Math.max(0, cR);
+  const k1 = 0.10 + kneeA*Math.max(0, sgn*cL), k2 = 0.10 + kneeA*Math.max(0, sgn*cR);
   D.L_Thigh = [ -f1, 0, 0 ];  D.R_Thigh = [ -f2, 0, 0 ];
   D.L_Calf  = [  k1, 0, 0 ];  D.R_Calf  = [  k2, 0, 0 ];
   D.L_Foot  = [ (f1 - k1)*0.75, 0, 0 ]; D.R_Foot = [ (f2 - k2)*0.75, 0, 0 ];

@@ -306,7 +306,7 @@
     mesh.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
     Weapon.camera.getWorldQuaternion(_qq);
     const vel=new THREE.Vector3(1.5+Math.random()*.9, 1.1+Math.random()*.7, .35+Math.random()*.5).applyQuaternion(_qq);
-    Weapon.casings.push({mesh,vel,spin:new THREE.Vector3((Math.random()-.5)*30,(Math.random()-.5)*30,(Math.random()-.5)*30),life:0,bounced:0,floor:floorAt(world)});
+    Weapon.casings.push({mesh,vel,spin:new THREE.Vector3((Math.random()-.5)*30,(Math.random()-.5)*30,(Math.random()-.5)*30),life:0,rest:false,ticked:false});
     if(Weapon.casings.length>12){const old=Weapon.casings.shift();Weapon.scene.remove(old.mesh);}
   }
   function dropMagazine(){
@@ -316,10 +316,14 @@
     const clone=src.clone(true);
     clone.matrixAutoUpdate=true;
     src.matrixWorld.decompose(clone.position,clone.quaternion,clone.scale);
-    Weapon.scene.add(clone);
+    const pivot=new THREE.Group();
+    clone.updateMatrixWorld(true);
+    new THREE.Box3().setFromObject(clone).getCenter(pivot.position);
+    Weapon.scene.add(pivot); Weapon.scene.add(clone); pivot.updateMatrixWorld(true); pivot.attach(clone);
     Weapon.camera.getWorldQuaternion(_qq);
+    const side=new THREE.Vector3(1,0,0).applyQuaternion(_qq);
     const vel=new THREE.Vector3(.35+Math.random()*.2,-.9,.25).applyQuaternion(_qq);
-    Weapon.droppedMags.push({mesh:clone,vel,spin:new THREE.Vector3(2+Math.random()*2,(Math.random()-.5)*3,(Math.random()-.5)*5),life:0,rest:false,floor:floorAt(clone.position)});
+    Weapon.droppedMags.push({mesh:pivot,side,vel,spin:new THREE.Vector3(2+Math.random()*2,(Math.random()-.5)*3,(Math.random()-.5)*5),life:0,rest:false});
     if(Weapon.droppedMags.length>2){const old=Weapon.droppedMags.shift();Weapon.scene.remove(old.mesh);}
   }
 
@@ -377,28 +381,36 @@
   };
 
   // ======================= per-frame =======================
+  // فيزياء الأجسام الصغيرة: جاذبية + ارتداد عن الأرض والجدران
+  function fly(o,rad,dt,onHit){
+    o.vel.y-=9.8*dt;
+    const p=o.mesh.position, len=o.vel.length()*dt;
+    const h=len>0&&window.World&&World.raycast(p,o.vel.clone().normalize(),len+rad);
+    if(!h){ p.addScaledVector(o.vel,dt); }
+    else {
+      p.copy(h.point).addScaledVector(h.normal,rad);
+      const vn=o.vel.dot(h.normal);
+      o.vel.addScaledVector(h.normal,-1.35*vn).multiplyScalar(.6); o.spin.multiplyScalar(.5);
+      if(-vn>.6) onHit(); else if(h.normal.y>.65) o.rest=true;
+    }
+    o.mesh.rotation.x+=o.spin.x*dt; o.mesh.rotation.y+=o.spin.y*dt; o.mesh.rotation.z+=o.spin.z*dt;
+  }
+  const UP=new THREE.Vector3(0,1,0);
   function updateParticles(dt){
-        for(let i=Weapon.casings.length-1;i>=0;i--){
+    for(let i=Weapon.casings.length-1;i>=0;i--){
       const c=Weapon.casings[i]; c.life+=dt;
-      if(c.life<3.5){
-        c.vel.y-=9.8*dt;
-        c.mesh.position.addScaledVector(c.vel,dt);
-        if(c.mesh.position.y<c.floor+.0068){
-          c.mesh.position.y=c.floor+.0068;
-          if(Math.abs(c.vel.y)>.35&&c.bounced<3){ c.vel.y*=-.38; c.vel.x*=.55; c.vel.z*=.55; c.spin.multiplyScalar(.5); if(c.bounced===0) Snd.tick(); c.bounced++; }
-          else { c.vel.set(0,0,0); c.spin.set(0,0,0); }
-        }
-        c.mesh.rotation.x+=c.spin.x*dt; c.mesh.rotation.y+=c.spin.y*dt; c.mesh.rotation.z+=c.spin.z*dt;
+      if(!c.rest){
+        fly(c,.007,dt,()=>{ if(!c.ticked){ c.ticked=true; Snd.tick(); } });
+        if(c.rest) c.mesh.rotation.set(Math.PI/2,0,Math.random()*6.28);
       }
       if(c.life>12){ Weapon.scene.remove(c.mesh); Weapon.casings.splice(i,1); }
     }
     for(let i=Weapon.droppedMags.length-1;i>=0;i--){
       const m=Weapon.droppedMags[i]; m.life+=dt;
       if(!m.rest){
-        m.vel.y-=9.8*dt;
-        m.mesh.position.addScaledVector(m.vel,dt);
-        m.mesh.rotation.x+=m.spin.x*dt; m.mesh.rotation.y+=m.spin.y*dt; m.mesh.rotation.z+=m.spin.z*dt;
-        if(m.mesh.position.y<m.floor+.03){ m.mesh.position.y=m.floor+.03; m.rest=true; Snd.thud(); }
+        fly(m,.014,dt,()=>Snd.thud());
+        if(m.rest){ const cur=m.side.clone().applyQuaternion(m.mesh.quaternion);
+          m.mesh.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(cur,UP)); Snd.thud(); }
       }
       if(m.life>6){ Weapon.scene.remove(m.mesh); Weapon.droppedMags.splice(i,1); }
     }
@@ -551,10 +563,14 @@
     _sh.set(.2,-.38,.02);                                                        // shoulder, camera space
     Weapon.grip.getWorldPosition(_g); cam.worldToLocal(_g);                // hand target, camera space
     const reach=(P.armLength||.54)-Weapon.armPad;
+    if(Weapon.aimBlend>.001&&_g.distanceTo(_sh)>reach){
+      const rem=reach*reach-(_g.x-_sh.x)**2-(_g.y-_sh.y)**2;
+      if(rem>0){ const dz=(_sh.z-Math.sqrt(rem)-_g.z)*ease(Weapon.aimBlend); Weapon.root.position.z+=dz; _g.z+=dz; }
+    }
     _d.copy(_g).sub(_sh); const len=_d.length();
-    if(len>reach){ const a=_g.lengthSq(), b=_g.dot(_sh), disc=b*b-a*(_sh.lengthSq()-reach*reach);
+    if(len>reach+1e-4){ const a=_g.lengthSq(), b=_g.dot(_sh), disc=b*b-a*(_sh.lengthSq()-reach*reach);
       if(disc>0){ const k=(b+Math.sqrt(disc))/a; if(k>.6&&k<1){ Weapon.root.position.addScaledVector(_g,k-1); return; } } }
-    if(len>reach){ _d.multiplyScalar((reach-len)/len); Weapon.root.position.add(_d); }
+    if(len>reach+1e-4){ _d.multiplyScalar((reach-len)/len); Weapon.root.position.add(_d); }
   };
   const _hp=new THREE.Vector3(), _hq=new THREE.Quaternion(), _hs=new THREE.Vector3(), _pole=new THREE.Vector3();
   // called every frame by game.js after Weapon.update: puts Bill's right hand on the grip

@@ -148,7 +148,10 @@ window.World={
     }
     // نفحص المسافة كلها من الموضع السابق حتى الجديد كي لا نخترق الأرض عند السقوط
     const o=new THREE.Vector3(p.x,prev+.12,p.z),h=raycast(o,new THREE.Vector3(0,-1,0),prev-p.y+.14);
-    if(h&&h.normal.y>=WALK_NY&&p.vy<=0){if(p.air)p.land=-p.vy;p.air=false;p.y=h.point.y;p.vy=0;}
+    if(h&&p.vy<=0){
+      if(h.normal.y>=WALK_NY){if(p.air)p.land=-p.vy;p.air=false;p.y=h.point.y;p.vy=0;}
+      else {p.y=h.point.y;p.vy=Math.max(p.vy,-2);p.air=true;p.x+=h.normal.x*2.5*dt;p.z+=h.normal.z*2.5*dt;}   // منحدر حاد: انزلاق بدل اختراق الأرض
+    }
     if(this.bounds&&p.y<this.bounds.min.y-4){
       const s=this.spawn();p.x=s.x;p.y=s.y;p.z=s.z;p.vx=p.vz=p.vy=0;
     }
